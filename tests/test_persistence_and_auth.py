@@ -311,3 +311,9 @@ def test_optional_google_signin_migrates_anonymous_progress_and_syncs_across_dev
     assert out_r.status_code == 200
     assert "Max-Age=0" in out_r.headers.get("set-cookie", "") or "expires=" in out_r.headers.get("set-cookie", "").lower()
     assert dev1.get("/api/auth/status").json()["user"] is None
+
+    # Public privacy policy page linked from Google OAuth consent screen
+    priv_r = dev1.get("/privacy")
+    assert priv_r.status_code == 200
+    assert "text/html" in priv_r.headers.get("content-type", "")
+    assert "Privacy Policy" in priv_r.text and "Google" in priv_r.text

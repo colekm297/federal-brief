@@ -158,6 +158,42 @@ def create_app(
     async def index(_request: Request):
         return FileResponse(WEB_DIR / "index.html")
 
+    async def privacy(_request: Request):
+        html = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — The Federal Brief</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 680px; margin: 48px auto; padding: 0 20px; line-height: 1.6; color: #1a2433; background: #faf8f4; }
+    h1 { font-size: 1.75rem; margin-bottom: 0.25rem; }
+    .meta { color: #566376; font-size: 0.9rem; margin-bottom: 2rem; }
+    h2 { font-size: 1.1rem; margin-top: 1.75rem; }
+    a { color: #1b365d; }
+  </style>
+</head>
+<body>
+  <h1>Privacy Policy — The Federal Brief</h1>
+  <p class="meta">Independent portfolio project by Cole Monroe · Last updated December 2026</p>
+  <p>The Federal Brief is an independent analytics application built on public-domain U.S. Office of Personnel Management (OPM) workforce statistics, O*NET 31.1 (CC BY 4.0), and the Anthropic Economic Index (CC BY 4.0). It is not affiliated with or endorsed by OPM or the U.S. government.</p>
+  <h2>What we store</h2>
+  <ul>
+    <li><strong>Anonymous visitors:</strong> An opaque random browser cookie (<code>fb_vid</code>) links your saved conversations and pinned charts so they persist across visits. No name or email is collected.</li>
+    <li><strong>Optional Google sign-in:</strong> If you choose to sign in with Google, we request only standard OpenID Connect identity scopes (<code>openid</code>, <code>email</code>, <code>profile</code>). We verify your Google ID token and store a signed session cookie along with your saved conversations and pinned charts under a hashed account identifier so your work syncs across devices.</li>
+  </ul>
+  <h2>What we do not do</h2>
+  <ul>
+    <li>We do not sell, rent, or share user data with third parties or advertisers.</li>
+    <li>We do not request access to your Google Drive, Gmail, Calendar, or any other Google API data.</li>
+  </ul>
+  <h2>Controls &amp; contact</h2>
+  <p>You can delete individual conversations, unpin charts, or sign out at any time from the History panel. For questions or data deletion requests, email <a href="mailto:colemonroe298@gmail.com">colemonroe298@gmail.com</a>.</p>
+  <p><a href="/">← Back to The Federal Brief</a></p>
+</body>
+</html>"""
+        return Response(content=html, media_type="text/html; charset=utf-8")
+
     async def health(_request: Request):
         db_ready = engine.db_path.exists()
         info = engine.get_build_info() if db_ready else {}
@@ -558,6 +594,7 @@ def create_app(
 
     routes = [
         Route("/", index),
+        Route("/privacy", privacy, methods=["GET"]),
         Route("/api/health", health),
         Route("/api/auth/status", auth_status, methods=["GET"]),
         Route("/auth/login", auth_login, methods=["GET"]),
