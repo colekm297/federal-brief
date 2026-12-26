@@ -746,30 +746,30 @@ function openMetricsDrawer(trigger) {
 
 const GUIDE_SECTIONS = [
   {
-    title: "Real public data, stated caveats",
-    copy: "1.18M active federal employees across 7 cabinet departments (14 monthly OPM snapshots, Aug 2025 to Sep 2026), 1.3M weighted FEVS survey responses, O*NET 31.1 skills, and the Anthropic Economic Index. Every answer states exact date windows and OPM source-file gaps.",
-    cta: "Try: Steepest headcount drop",
+    title: "Compare departments",
+    copy: "Compare seven federal departments using monthly workforce data from August 2025 to September 2026.",
+    cta: "Compare headcount drops",
     roleId: "enterprise_analyst",
     prompt: "Which department had the steepest percentage headcount drop?",
   },
   {
-    title: "Server-enforced roles & pay redaction",
-    copy: "Access rules run in bound SQL predicates and rewritten views before any row reaches the language model. Demo roles are selectable in the header with no sign-in so you can verify enforcement live; in production the role comes from SSO.",
-    cta: "Try: NOAA Manager pay refusal",
+    title: "Who can see pay?",
+    copy: "Analysts can see reported pay. NOAA managers can see staffing levels but can’t see pay.",
+    cta: "Ask about NOAA pay",
     roleId: "noaa_manager",
     prompt: "What is the median annual pay at NOAA?",
   },
   {
-    title: "Small-group privacy (n < 5) & prose checks",
-    copy: "Any count, rate, or pay figure backed by 1 to 4 people is hidden—plus a second cell when only one is hidden so totals cannot be subtracted back. Before prose is shown, a deterministic verifier checks its figures, rankings, and dates against the query tables.",
-    cta: "Try: NOAA work schedules (n < 5)",
+    title: "Small groups",
+    copy: "Groups of one to four people are hidden. Another count may be hidden so the total can’t reveal the first.",
+    cta: "Check NOAA schedules",
     roleId: "noaa_manager",
     prompt: "Break down NOAA headcount by work schedule.",
   },
   {
-    title: "Honest out-of-sample modeling",
-    copy: "Bureau factor models must pass three held-out checks (40x 5-fold cross-validation, dropping the most extreme bureau, and unseen departments) before listing drivers. When a model fails to beat guessing the average, the app says so plainly.",
-    cta: "Try: What predicts voluntary quits?",
+    title: "What predicts quits?",
+    copy: "The app tests predictions on bureaus it hasn’t seen. If the model can’t beat a simple average, the answer says so.",
+    cta: "Explore survey scores",
     roleId: "enterprise_analyst",
     prompt: "What 2024 survey scores predict voluntary quit rates across federal bureaus?",
   },
@@ -777,29 +777,31 @@ const GUIDE_SECTIONS = [
 
 let tourIdx = -1;
 let tourReturn = null;
+let tourScroll = 0;
+let tourTab = "chat";
 
 function tourSteps() {
   const picksEl = els.body.classList.contains("is-compact") ? els.chatContext?.querySelector("#picks-ctx") : $("picks-open");
   return [
     {
       target: () => picksEl || els.roleSelect,
-      title: "Switch demo roles & time periods",
-      body: "Try Enterprise Analyst (all 7 departments + pay), HRBP (Census only + pay), or Manager (NOAA only, pay redacted in SQL). Every query and CSV obeys the active role.",
+      title: "Choose a role and dates",
+      body: "Your role sets which departments and pay data you can see.",
     },
     {
       target: () => els.composerForm,
-      title: "Ask anything or browse 34 vetted prompts",
-      body: "Ask a plain-English question, follow up in conversation, dictate by voice, or open the Prompt library. Every answer is checked against its query tables before display.",
+      title: "Ask a question",
+      body: "Type, dictate, or pick a question from the prompt library.",
     },
     {
       target: () => els.filterToggle,
-      title: "Slice with Filters & inspect calculations",
-      body: "Narrow answers by time window, department, job function, or workforce cut. Every answer also includes a How this was calculated drawer and governed CSV download.",
+      title: "Narrow the results",
+      body: "Use Filters to choose a department or job function.",
     },
     {
       target: () => els.tabBtns.find((b) => b.dataset.tab === "dashboard") || els.seg,
-      title: "Pin charts, then switch roles",
-      body: "Pin any chart or table to the Dashboard tab. Switch to Manager (NOAA) and watch restricted pay or cross-agency pins fail closed automatically.",
+      title: "Find saved charts",
+      body: "Pin a chart or table to see it on your Dashboard.",
     },
   ];
 }
@@ -809,8 +811,8 @@ function positionTour() {
   const steps = tourSteps();
   const step = steps[tourIdx];
   const el = step?.target?.();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const vw = els.tourLayer.clientWidth;
+  const vh = els.tourLayer.clientHeight;
   const card = els.tourCard;
   const ring = els.tourRing;
   if (!el) {
@@ -819,23 +821,36 @@ function positionTour() {
     card.style.top = `${Math.max(12, Math.round((vh - card.offsetHeight) / 2))}px`;
     return;
   }
-  const rect = el.getBoundingClientRect();
-  const pad = 6;
-  ring.style.display = "block";
-  ring.style.left = `${Math.max(4, Math.round(rect.left - pad))}px`;
-  ring.style.top = `${Math.max(4, Math.round(rect.top - pad))}px`;
-  ring.style.width = `${Math.min(vw - 8, Math.round(rect.width + pad * 2))}px`;
-  ring.style.height = `${Math.round(rect.height + pad * 2)}px`;
-
-  const cw = card.offsetWidth || 340;
-  const ch = card.offsetHeight || 200;
-  let left = Math.round(rect.left + rect.width / 2 - cw / 2);
-  left = Math.max(12, Math.min(vw - cw - 12, left));
-  const below = rect.bottom + 16;
-  const above = rect.top - ch - 16;
-  let top = below + ch <= vh - 12 ? below : (above >= 12 ? above : Math.max(12, vh - ch - 12));
-  card.style.left = `${left}px`;
-  card.style.top = `${Math.round(top)}px`;
+  const cw = card.offsetWidth;
+  const ch = card.offsetHeight;
+  // On a short screen, show the library button instead of covering the composer.
+  const target = el === els.composerForm && el.offsetHeight + ch + 44 > vh
+    ? els.libraryBtn : el;
+  let rect = target.getBoundingClientRect();
+  if (els.body.classList.contains("is-rest") && !target.closest(".bar")) {
+    const bar = $("bar").getBoundingClientRect().bottom;
+    if (rect.bottom > vh - 12 || rect.top < bar + 8 ||
+        (rect.bottom + ch + 28 > vh && rect.top < ch + 28)) {
+      const y = bar + 10 + rect.height + ch + 28 <= vh ? bar + 10 : vh - rect.height - 12;
+      window.scrollBy({ top: rect.top - y, behavior: "instant" });
+      rect = target.getBoundingClientRect();
+    }
+  }
+  const left = Math.max(4, rect.left - 6);
+  const right = Math.min(vw - 4, rect.right + 6);
+  const top = Math.max(4, rect.top - 6);
+  const bottom = Math.min(vh - 4, rect.bottom + 6);
+  const beside = target === els.libraryBtn && right + cw + 22 <= vw;
+  const x = beside ? right + 10 : Math.max(12, Math.min(vw - cw - 12, (left + right - cw) / 2));
+  const y = beside ? (vh - ch) / 2 : bottom + ch + 22 <= vh ? bottom + 10 : top - ch - 10;
+  const fits = right > left && bottom > top && y >= 12;
+  ring.style.display = fits ? "block" : "none";
+  ring.style.left = left + "px";
+  ring.style.top = top + "px";
+  ring.style.width = (right - left) + "px";
+  ring.style.height = (bottom - top) + "px";
+  card.style.left = Math.round(x) + "px";
+  card.style.top = Math.round(fits ? y : (vh - ch) / 2) + "px";
 }
 
 function renderTourStep() {
@@ -852,6 +867,7 @@ function renderTourStep() {
   els.tourNext.textContent = tourIdx === steps.length - 1 ? "Done" : "Next";
   els.tourLayer.hidden = false;
   requestAnimationFrame(() => {
+    if (tourIdx < 0) return;
     positionTour();
     els.tourNext.focus({ preventScroll: true });
   });
@@ -862,7 +878,10 @@ function startTour(trigger) {
   closeDrawer();
   closeLibrary();
   closePanels();
-  if (state.tab !== "chat") switchTab("chat");
+  tourTab = state.tab;
+  tourScroll = window.scrollY;
+  if (tourTab !== "chat") switchTab("chat", { resume: true });
+  $("shell").inert = true;
   tourIdx = 0;
   renderTourStep();
 }
@@ -871,15 +890,29 @@ function closeTour() {
   if (tourIdx < 0) return;
   tourIdx = -1;
   if (els.tourLayer) els.tourLayer.hidden = true;
+  $("shell").inert = false;
+  if (tourTab !== state.tab) switchTab(tourTab, { resume: true });
+  window.scrollTo({ top: tourScroll, behavior: "instant" });
   if (tourReturn && document.contains(tourReturn)) tourReturn.focus({ preventScroll: true });
   tourReturn = null;
+}
+
+function updateGuideExamples() {
+  const status = $("guide-status");
+  if (!status) return;
+  status.textContent = state.busy ? "Wait for the current answer to finish." :
+    state.roles.length ? "" : "Examples need a demo role. Check your connection if roles don’t load.";
+  status.hidden = !status.textContent;
+  els.drawerBody.querySelectorAll(".guide-try").forEach((btn, i) => {
+    btn.disabled = state.busy || !state.roles.some(r => r.id === GUIDE_SECTIONS[i].roleId);
+  });
 }
 
 function openGuideDrawer(trigger) {
   els.drawerBody.innerHTML = "";
   const intro = document.createElement("p");
   intro.className = "guide-intro";
-  intro.textContent = "The Federal Brief lets you explore real U.S. federal workforce data in plain English while enforcing access control, privacy suppression, and statistical checks in deterministic server code.";
+  intro.textContent = "Ask about the federal workforce. Each example switches to the role shown and asks a question.";
   els.drawerBody.appendChild(intro);
 
   const tourBtn = document.createElement("button");
@@ -888,7 +921,10 @@ function openGuideDrawer(trigger) {
   tourBtn.id = "guide-start-tour";
   tourBtn.innerHTML = `${icon("i-go", "ic ic-sm")}<span>Take a 30-second tour</span>`;
   tourBtn.addEventListener("click", () => startTour(els.guideToggle));
-  els.drawerBody.appendChild(tourBtn);
+  const status = document.createElement("p");
+  status.id = "guide-status";
+  status.setAttribute("role", "status");
+  els.drawerBody.append(tourBtn, status);
 
   GUIDE_SECTIONS.forEach((sec) => {
     const card = document.createElement("section");
@@ -896,6 +932,9 @@ function openGuideDrawer(trigger) {
     const h = document.createElement("h3");
     h.className = "guide-card-head";
     h.textContent = sec.title;
+    const role = document.createElement("p");
+    role.className = "guide-role";
+    role.textContent = sec.roleId === "noaa_manager" ? "NOAA manager" : "Enterprise analyst";
     const p = document.createElement("p");
     p.className = "guide-card-copy";
     p.textContent = sec.copy;
@@ -910,7 +949,7 @@ function openGuideDrawer(trigger) {
       if (sec.roleId && state.roleId !== sec.roleId) applyRoleChange(sec.roleId);
       sendMessage(sec.prompt);
     });
-    card.append(h, p, btn);
+    card.append(role, h, p, btn);
     els.drawerBody.appendChild(card);
   });
 
@@ -919,6 +958,7 @@ function openGuideDrawer(trigger) {
   credit.textContent = "Independent portfolio project by Cole Monroe using public-domain OPM EHRI & FEVS data, O*NET 31.1 (USDOL/ETA, CC BY 4.0), and the Anthropic Economic Index (CC BY 4.0). Not affiliated with or endorsed by OPM or the U.S. government.";
   els.drawerBody.appendChild(credit);
 
+  updateGuideExamples();
   showDrawer("Guide", trigger);
 }
 
@@ -943,12 +983,19 @@ function paintAuth() {
     out.className = "auth-signout";
     out.textContent = "Sign out";
     out.addEventListener("click", async () => {
-      await fetch("auth/logout", { method: "POST" });
-      state.auth = { ...state.auth, user: null };
-      paintAuth();
-      resetChat();
-      await refreshPinCount();
-      loadSessions();
+      out.disabled = true;
+      try {
+        const response = await fetch("auth/logout", { method: "POST" });
+        if (!response.ok || (await response.json()).ok !== true) throw new Error("Logout failed");
+      } catch {
+        note.setAttribute("role", "alert");
+        note.textContent = "Couldn’t confirm sign-out. Try again.";
+        out.disabled = false;
+        return;
+      }
+      // Discard previous account views and pending requests before loading guest data.
+      history.replaceState(null, "", "#chat");
+      location.reload();
     });
     row.append(name, out);
     const note = document.createElement("p");
@@ -962,7 +1009,7 @@ function paintAuth() {
     a.textContent = "Sign in with Google";
     const note = document.createElement("p");
     note.className = "auth-note";
-    note.textContent = "Optional — sync saved chats & pinned dashboards across devices.";
+    note.textContent = "Sign in to sync chats and pinned charts across devices.";
     els.historyAuth.append(a, note);
   }
 }
@@ -1560,6 +1607,7 @@ async function sendMessage(text) {
   } finally {
     if (token === conversationToken) {
       state.busy = false;
+      updateGuideExamples();
       els.sendBtn.disabled = false;
       // Focus comes back only on a mouse-and-keyboard screen, and only if the question was typed here.
       if (typedHere && finePointer) els.composerInput.focus({ preventScroll: true });
@@ -2030,7 +2078,7 @@ document.addEventListener("touchstart", (e) => {
   // A sideways drag is a panel swipe only on the page itself. On a wide table it pans the table,
   // and inside the library or the detail sheet the panel would open behind them.
   const pan = e.target.closest?.(".table-scroll, .table-pin");
-  const own = (pan && pan.scrollWidth > pan.clientWidth) || e.target.closest?.(".library, .drawer, .scrim");
+  const own = (pan && pan.scrollWidth > pan.clientWidth) || e.target.closest?.(".library, .drawer, .scrim, .tour-layer");
   swipeStart = own ? null : { x: t.clientX, y: t.clientY, w: window.innerWidth };
 }, { passive: true });
 
@@ -2294,9 +2342,20 @@ async function boot() {
   els.drawerClose.addEventListener("click", closeDrawer);
   els.drawerScrim.addEventListener("click", closeDrawer);
   document.addEventListener("keydown", (e) => {
+    const dialog = tourIdx >= 0 ? els.tourCard : els.drawer.classList.contains("is-open") ? els.drawer : null;
+    if (dialog && e.key === "Tab") {
+      const items = [...dialog.querySelectorAll('button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, [tabindex="0"]')]
+        .filter(el => el.getClientRects().length && !el.closest("[inert]"));
+      const first = items[0], last = items.at(-1);
+      if (items.length && (e.target === (e.shiftKey ? first : last) || !dialog.contains(e.target))) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+      return;
+    }
     if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && state.tab === "chat") {
       if (e.target.closest?.("select, input, textarea, [contenteditable=true]")) return;
-      if (els.library.classList.contains("is-open") || els.drawer.classList.contains("is-open") ||
+      if (tourIdx >= 0 || els.library.classList.contains("is-open") || els.drawer.classList.contains("is-open") ||
           els.panelScrim.classList.contains("is-open")) {
         e.preventDefault();
         return;
@@ -2358,6 +2417,7 @@ async function boot() {
   if (rolesRes.status === "fulfilled" && rolesRes.value.ok) {
     const rData = await rolesRes.value.json();
     state.roles = rData.roles || [];
+    updateGuideExamples();
     state.defaultRoleId = rData.default_role || "enterprise_analyst";
     if (!rolePickedBeforeBoot) state.roleId = state.defaultRoleId;
     [els.roleSelect, els.ctxRoleSelect].filter(Boolean).forEach((sel) => {

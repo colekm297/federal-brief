@@ -1217,7 +1217,7 @@ strong, b { font-weight: 600; }
 }
 
 /* The page holds still under an open panel or sheet, so closing it returns the reader to the same line. */
-body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
+body:has(.panel-scrim.is-open, .scrim.is-open, .tour-layer:not([hidden])) { overflow: hidden; }
 
 .side-panel {
   position: fixed;
@@ -1749,7 +1749,8 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
   .is-rest .capitol-art {
     order: 2;
-    max-width: 340px;
+    /* Leave the send row above the home indicator on short phones. */
+    max-width: clamp(206px, 100dvh - 400px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 340px);
     margin: 0 auto;
   }
 
@@ -1901,13 +1902,14 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
 /* Fit the masthead with the badge present and retain 44px tap targets. */
 @media (max-width: 450px) {
-  .bar { padding-inline: 10px; }
-  .bar-in { gap: 4px; }
+  .bar { padding-inline: clamp(2px, 50vw - 178px, 10px); }
+  .bar-in { gap: 0; }
   .seg { gap: 0; }
-  .tab-btn { padding-inline: 5px; gap: 4px; }
+  .tab-btn { padding-inline: 4px; gap: 4px; min-width: var(--tap); }
+  .badge { padding: 0 3px; }
   .tab-btn.is-active::after { left: 4px; right: 4px; }
   .utilities { gap: 0; }
-  .util-btn { width: 38px; min-height: var(--tap); padding: 0; }
+  .util-btn { width: var(--tap); min-height: var(--tap); padding: 0; }
   .composer-row { gap: 2px; }
   .library-box-btn { padding-inline: 5px; }
   .metrics-btn, .mic-btn, .ask-btn { flex-shrink: 0; }
@@ -1932,9 +1934,9 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
 .site-credit {
   margin: 12px 2px 0;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.45;
-  color: var(--ink-muted, #4f5d6b);
+  color: var(--ink);
 }
 
 .is-compact .site-credit {
@@ -1944,7 +1946,7 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 /* ---------- Guide Drawer Content ---------- */
 
 .guide-intro {
-  margin: 0 0 14px;
+  margin: 0;
   font-size: 16px;
   line-height: 1.5;
   color: var(--ink);
@@ -1958,11 +1960,11 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
   width: 100%;
   min-height: var(--tap);
   padding: 10px 16px;
-  margin-bottom: 18px;
+  margin-bottom: 4px;
   border-radius: var(--radius);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1987,7 +1989,7 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
 .guide-card-copy {
   margin: 0 0 10px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--ink);
 }
@@ -1996,17 +1998,20 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 6px 11px;
   border-radius: var(--radius);
   background: var(--navy-tint);
   color: var(--navy);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.guide-try:hover {
+.guide-role { margin: 0 0 4px; color: var(--navy); }
+.guide-try:disabled { opacity: 0.6; cursor: wait; }
+
+.guide-try:enabled:hover {
   background: var(--navy-wash);
   color: var(--ink);
 }
@@ -2015,16 +2020,16 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
   margin-top: 16px;
   padding-top: 14px;
   border-top: 2px double var(--ink);
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.5;
-  color: var(--ink-muted, #4f5d6b);
+  color: var(--ink);
 }
 
 /* ---------- Opt-in 4-Stop Spotlight Tour ---------- */
 
 .tour-layer {
   position: fixed;
-  inset: 0;
+  inset: 0 0 env(safe-area-inset-bottom, 0px);
   z-index: 80;
 }
 
@@ -2051,7 +2056,9 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 .tour-card {
   position: fixed;
   z-index: 82;
-  width: min(360px, calc(100vw - 24px));
+  width: min(360px, 100% - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
   padding: 16px 18px 18px;
   border: 1.5px solid var(--ink);
   border-radius: var(--radius);
@@ -2068,7 +2075,7 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 }
 
 .tour-step {
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2086,7 +2093,7 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
 .tour-body {
   margin: 0 0 14px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--ink);
 }
@@ -2100,10 +2107,10 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
 .tour-btn-ghost,
 .tour-btn-primary {
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 8px 14px;
   border-radius: var(--radius);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -2128,6 +2135,15 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
   background: var(--ink);
 }
 
+@media (max-height: 480px) {
+  .tour-card { padding: 6px 14px 8px; }
+  .tour-head, .tour-title, .tour-body { margin-bottom: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-ring { transition: none; }
+}
+
 /* ---------- Optional Sign-in Footer in History Panel ---------- */
 
 .panel-auth {
@@ -2146,12 +2162,12 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 8px 12px;
   border-radius: var(--radius);
   background: var(--navy);
   color: var(--on-accent);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -2163,9 +2179,9 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
 .auth-note {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.4;
-  color: var(--ink-muted, #4f5d6b);
+  color: var(--ink);
 }
 
 .auth-user-row {
@@ -2177,22 +2193,21 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 
 .auth-user-name {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .auth-signout {
   flex: none;
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 6px 10px;
   border-radius: var(--radius);
   background: var(--navy-tint);
   color: var(--navy);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
