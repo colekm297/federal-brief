@@ -4,6 +4,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -139,6 +140,78 @@ class _GCSMonthlyBudgetLedger:
         raise RuntimeError("Failed to atomically update GCS budget ledger after retries")
 
 
+class _GCSVisitorStateStore:
+    """Zero-dependency GCS JSON API store for per-visitor chat sessions and pinned dashboards.
+
+    Stores one compact JSON snapshot per visitor_id (`visitors/<visitor_id>.json`) so
+    both anonymous cookie visitors and signed-in Google OIDC users retain their chats
+    and pinned dashboards across Cloud Run scale-to-zero cold starts and redeploys.
+    """
+
+    def __init__(self, gcs_uri: str, *, timeout: float = 5.0) -> None:
+        raw = gcs_uri.strip()
+        if not raw.startswith("gs://"):
+            raise ValueError(f"Expected gs:// URI for visitor state store, got {raw!r}")
+        rest = raw[5:].strip("/")
+        parts = rest.split("/", 1)
+        self.bucket = parts[0]
+        self.prefix = parts[1].strip("/") if len(parts) > 1 else ""
+        self.timeout = timeout
+        self._tok_lock = threading.Lock()
+        self._token: str = ""
+        self._token_expiry: float = 0.0
+
+    def _object_name(self, visitor_id: str) -> str:
+        safe = re.sub(r"[^a-zA-Z0-9_-]", "", str(visitor_id or "default"))[:64] or "default"
+        leaf = f"{safe}.json"
+        return f"{self.prefix}/{leaf}" if self.prefix else leaf
+
+    def _get_token(self) -> str:
+        with self._tok_lock:
+            now = time.monotonic()
+            if self._token and now < self._token_expiry:
+                return self._token
+            req = urllib.request.Request(
+                _METADATA_TOKEN_URL,
+                headers={"Metadata-Flavor": "Google"},
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            self._token = str(data["access_token"])
+            expires_in = max(60, int(data.get("expires_in", 300)))
+            self._token_expiry = now + expires_in - 60
+            return self._token
+
+    def read_visitor(self, visitor_id: str) -> dict[str, Any] | None:
+        token = self._get_token()
+        obj = urllib.parse.quote(self._object_name(visitor_id), safe="")
+        url = f"https://storage.googleapis.com/download/storage/v1/b/{self.bucket}/o/{obj}?alt=media"
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                return body if isinstance(body, dict) else None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise
+
+    def write_visitor(self, visitor_id: str, snapshot: dict[str, Any]) -> None:
+        token = self._get_token()
+        obj = urllib.parse.quote(self._object_name(visitor_id), safe="")
+        url = f"https://storage.googleapis.com/upload/storage/v1/b/{self.bucket}/o?uploadType=media&name={obj}"
+        payload = json.dumps(snapshot, separators=(",", ":")).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            resp.read()
+
+
 _LEGACY_CHART_MODES = {"net_change": "headcount_change", "span": "span_of_control", "hiring": "hiring_vs_seps"}
 
 
@@ -198,6 +271,8 @@ class AnalyticsStore:
         db_path: Path | None = None,
         monthly_cap_usd: float = DEFAULT_MONTHLY_CAP_USD,
         budget_gcs_uri: str | None = None,
+        state_gcs_uri: str | None = None,
+        state_backend: Any = None,
     ) -> None:
         self.db_path = db_path or DEFAULT_STATE_DB
         self.monthly_cap_usd = float(monthly_cap_usd)
@@ -209,7 +284,193 @@ class AnalyticsStore:
         )
         self._gcs_budget = _GCSMonthlyBudgetLedger(gcs_uri) if gcs_uri else None
         self._last_gcs_status: dict[str, dict[str, Any]] = {}
+
+        if state_backend is not None:
+            self._gcs_state = state_backend
+        else:
+            s_uri = (
+                state_gcs_uri
+                if state_gcs_uri is not None
+                else os.environ.get("PEOPLE_ANALYTICS_STATE_GCS_URI", "").strip()
+            )
+            self._gcs_state = _GCSVisitorStateStore(s_uri) if s_uri else None
+        self._hydrate_lock = threading.Lock()
+        self._hydrated_visitors: set[str] = set()
         self._init_schema()
+
+    @property
+    def state_persistence(self) -> str:
+        return "gcs" if self._gcs_state is not None else "sqlite"
+
+    def _ensure_hydrated(self, visitor_id: str) -> None:
+        if self._gcs_state is None:
+            return
+        vid = visitor_id or "default"
+        with self._hydrate_lock:
+            if vid in self._hydrated_visitors:
+                return
+            try:
+                snap = self._gcs_state.read_visitor(vid)
+            except Exception:
+                # Don't block requests on transient GCS outage; retry on next call
+                return
+            if isinstance(snap, dict):
+                self._import_visitor_snapshot(vid, snap)
+            self._hydrated_visitors.add(vid)
+
+    def _import_visitor_snapshot(self, visitor_id: str, snap: dict[str, Any]) -> None:
+        pins = snap.get("pins") or []
+        sessions = snap.get("sessions") or []
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            for p in pins:
+                if not isinstance(p, dict) or not p.get("id"):
+                    continue
+                con.execute(
+                    """
+                    INSERT OR IGNORE INTO pins
+                        (id, created_at, pinned_role_id, question, visual_kind, title, visual_json, provenance_json, position, visitor_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(p["id"]),
+                        str(p.get("created_at") or ""),
+                        str(p.get("pinned_role_id") or "enterprise_analyst"),
+                        str(p.get("question") or ""),
+                        str(p.get("visual_kind") or "chart"),
+                        str(p.get("title") or "Untitled Visual"),
+                        json.dumps(p.get("visual") or {}),
+                        json.dumps(p.get("provenance") or {}),
+                        int(p.get("position") or 0),
+                        visitor_id,
+                    ),
+                )
+            for s in sessions:
+                if not isinstance(s, dict) or not s.get("id"):
+                    continue
+                sid = str(s["id"])
+                exists = con.execute("SELECT 1 FROM chat_sessions WHERE id = ?", (sid,)).fetchone()
+                if exists:
+                    continue
+                con.execute(
+                    """
+                    INSERT INTO chat_sessions (id, created_at, updated_at, role_id, visitor_id)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        sid,
+                        str(s.get("created_at") or ""),
+                        str(s.get("updated_at") or ""),
+                        str(s.get("role_id") or "enterprise_analyst"),
+                        visitor_id,
+                    ),
+                )
+                for m in s.get("messages") or []:
+                    if not isinstance(m, dict):
+                        continue
+                    payload = m.get("payload")
+                    con.execute(
+                        "INSERT INTO chat_messages (session_id, created_at, role, content, payload_json) VALUES (?, ?, ?, ?, ?)",
+                        (
+                            sid,
+                            str(m.get("created_at") or ""),
+                            str(m.get("role") or "user"),
+                            str(m.get("content") or ""),
+                            json.dumps(payload) if payload is not None else None,
+                        ),
+                    )
+
+    def _export_visitor_snapshot(self, visitor_id: str) -> dict[str, Any]:
+        vid = visitor_id or "default"
+        with self._connect() as con:
+            pin_rows = con.execute(
+                "SELECT * FROM pins WHERE visitor_id = ? ORDER BY position ASC, created_at DESC, id ASC",
+                (vid,),
+            ).fetchall()
+            sess_rows = con.execute(
+                "SELECT * FROM chat_sessions WHERE visitor_id = ? ORDER BY updated_at DESC LIMIT 60",
+                (vid,),
+            ).fetchall()
+            sessions = []
+            for sr in sess_rows:
+                m_rows = con.execute(
+                    "SELECT id, created_at, role, content, payload_json FROM chat_messages WHERE session_id = ? ORDER BY id ASC",
+                    (sr["id"],),
+                ).fetchall()
+                msgs = []
+                for mr in m_rows:
+                    p = None
+                    if mr["payload_json"]:
+                        try:
+                            p = json.loads(mr["payload_json"])
+                        except Exception:
+                            p = None
+                    msgs.append({
+                        "created_at": mr["created_at"],
+                        "role": mr["role"],
+                        "content": mr["content"],
+                        "payload": p,
+                    })
+                sessions.append({
+                    "id": sr["id"],
+                    "created_at": sr["created_at"],
+                    "updated_at": sr["updated_at"],
+                    "role_id": sr["role_id"],
+                    "messages": msgs,
+                })
+        return {
+            "version": 1,
+            "visitor_id": vid,
+            "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "pins": [self._row_to_pin(r) for r in pin_rows],
+            "sessions": sessions,
+        }
+
+    def _sync_visitor(self, visitor_id: str) -> None:
+        if self._gcs_state is None:
+            return
+        vid = visitor_id or "default"
+        try:
+            snap = self._export_visitor_snapshot(vid)
+            self._gcs_state.write_visitor(vid, snap)
+            with self._hydrate_lock:
+                self._hydrated_visitors.add(vid)
+        except Exception:
+            # Never fail an active user turn on transient cloud-storage hiccup
+            pass
+
+    def merge_visitor_state(self, from_visitor_id: str, to_visitor_id: str) -> dict[str, int]:
+        """Migrate anonymous chats and pinned dashboards into a signed-in user account."""
+        src = from_visitor_id or "default"
+        dst = to_visitor_id or "default"
+        if src == dst:
+            return {"sessions_moved": 0, "pins_moved": 0}
+        self._ensure_hydrated(src)
+        self._ensure_hydrated(dst)
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            max_pos = con.execute(
+                "SELECT COALESCE(MAX(position), -1) FROM pins WHERE visitor_id = ?",
+                (dst,),
+            ).fetchone()[0]
+            src_pins = con.execute(
+                "SELECT id FROM pins WHERE visitor_id = ? ORDER BY position ASC, created_at ASC",
+                (src,),
+            ).fetchall()
+            for idx, pr in enumerate(src_pins, start=1):
+                con.execute(
+                    "UPDATE pins SET visitor_id = ?, position = ? WHERE id = ?",
+                    (dst, int(max_pos) + idx, pr["id"]),
+                )
+            cur_s = con.execute(
+                "UPDATE chat_sessions SET visitor_id = ? WHERE visitor_id = ?",
+                (dst, src),
+            )
+            moved = {"sessions_moved": int(cur_s.rowcount or 0), "pins_moved": len(src_pins)}
+        if moved["sessions_moved"] or moved["pins_moved"]:
+            self._sync_visitor(dst)
+            self._sync_visitor(src)
+        return moved
 
     def _connect(self) -> sqlite3.Connection:
         con = sqlite3.connect(str(self.db_path), timeout=15)
@@ -290,6 +551,7 @@ class AnalyticsStore:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         title = str(visual.get("title") or "Untitled Visual").strip()
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             max_pos = con.execute(
@@ -314,10 +576,12 @@ class AnalyticsStore:
                     vid,
                 ),
             )
+        self._sync_visitor(vid)
         return self.get_pin(pin_id, visitor_id=vid)  # type: ignore[return-value]
 
     def get_pin(self, pin_id: str, *, visitor_id: str = "default") -> dict[str, Any] | None:
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             row = con.execute(
                 "SELECT * FROM pins WHERE id = ? AND visitor_id = ?",
@@ -327,6 +591,7 @@ class AnalyticsStore:
 
     def list_pins(self, *, visitor_id: str = "default") -> list[dict[str, Any]]:
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             rows = con.execute(
                 "SELECT * FROM pins WHERE visitor_id = ? ORDER BY position ASC, created_at DESC, id ASC",
@@ -336,12 +601,17 @@ class AnalyticsStore:
 
     def delete_pin(self, pin_id: str, *, visitor_id: str = "default") -> bool:
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             cur = con.execute("DELETE FROM pins WHERE id = ? AND visitor_id = ?", (pin_id, vid))
-            return cur.rowcount > 0
+            deleted = cur.rowcount > 0
+        if deleted:
+            self._sync_visitor(vid)
+        return deleted
 
     def reorder_pins(self, pin_ids: list[str], *, visitor_id: str = "default") -> None:
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             existing = [r["id"] for r in con.execute(
@@ -354,6 +624,7 @@ class AnalyticsStore:
                 "UPDATE pins SET position = ? WHERE id = ? AND visitor_id = ?",
                 ((pos, pid, vid) for pos, pid in enumerate(ordered)),
             )
+        self._sync_visitor(vid)
 
     @staticmethod
     def _row_to_pin(row: sqlite3.Row) -> dict[str, Any]:
@@ -510,6 +781,7 @@ class AnalyticsStore:
     ) -> bool:
         """True when another visitor, or the same visitor under another role, owns this session."""
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             row = con.execute("SELECT visitor_id, role_id FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
             return bool(row and (row["visitor_id"] != vid or (role_id and row["role_id"] != role_id)))
@@ -525,6 +797,7 @@ class AnalyticsStore:
     ) -> int:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             existing = con.execute("SELECT visitor_id, role_id FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
             if existing and existing["visitor_id"] != vid:
@@ -561,7 +834,8 @@ class AnalyticsStore:
                     "UPDATE chat_messages SET payload_json = ? WHERE id = ?",
                     (json.dumps(stored), msg_id),
                 )
-            return msg_id
+        self._sync_visitor(vid)
+        return msg_id
 
     def append_visual_to_message(
         self,
@@ -576,6 +850,7 @@ class AnalyticsStore:
         if not session_id:
             return False
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             owned = con.execute(
                 "SELECT role_id FROM chat_sessions WHERE id = ? AND visitor_id = ?",
@@ -630,7 +905,8 @@ class AnalyticsStore:
                 "UPDATE chat_messages SET payload_json = ? WHERE id = ?",
                 (json.dumps(payload), int(row["id"])),
             )
-            return True
+        self._sync_visitor(vid)
+        return True
 
     def list_sessions(
         self,
@@ -640,6 +916,7 @@ class AnalyticsStore:
         visitor_id: str = "default",
     ) -> list[dict[str, Any]]:
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             params: list[Any] = [vid]
             where = "WHERE s.visitor_id = ?"
@@ -689,6 +966,7 @@ class AnalyticsStore:
         visitor_id: str = "default",
     ) -> dict[str, Any] | None:
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             sess = con.execute(
                 "SELECT * FROM chat_sessions WHERE id = ? AND visitor_id = ?",
@@ -727,6 +1005,7 @@ class AnalyticsStore:
 
     def delete_session(self, session_id: str, *, visitor_id: str = "default") -> bool:
         vid = visitor_id or "default"
+        self._ensure_hydrated(vid)
         with self._connect() as con:
             owned = con.execute(
                 "SELECT 1 FROM chat_sessions WHERE id = ? AND visitor_id = ?",
@@ -736,4 +1015,7 @@ class AnalyticsStore:
                 return False
             con.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
             cur = con.execute("DELETE FROM chat_sessions WHERE id = ? AND visitor_id = ?", (session_id, vid))
-            return cur.rowcount > 0
+            deleted = cur.rowcount > 0
+        if deleted:
+            self._sync_visitor(vid)
+        return deleted

@@ -17,6 +17,7 @@ const state = {
   libraryTopic: "all",
   orderNote: "",
   busy: false,
+  auth: { enabled: false, user: null, state_persistence: "sqlite" },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -72,6 +73,7 @@ const els = {
   newChatBtn: $("new-chat-btn"),
   sessionList: $("session-list"),
   sessionEmpty: $("session-empty"),
+  historyAuth: $("history-auth"),
   filterToggle: $("filter-toggle"),
   filterPanel: $("filter-panel"),
   filterClose: $("filter-close"),
@@ -918,6 +920,51 @@ function openGuideDrawer(trigger) {
   els.drawerBody.appendChild(credit);
 
   showDrawer("Guide", trigger);
+}
+
+function paintAuth() {
+  if (!els.historyAuth) return;
+  const auth = state.auth || { enabled: false, user: null };
+  if (!auth.enabled) {
+    els.historyAuth.hidden = true;
+    els.historyAuth.innerHTML = "";
+    return;
+  }
+  els.historyAuth.hidden = false;
+  els.historyAuth.innerHTML = "";
+  if (auth.user) {
+    const row = document.createElement("div");
+    row.className = "auth-user-row";
+    const name = document.createElement("p");
+    name.className = "auth-user-name";
+    name.textContent = auth.user.name || auth.user.email || "Signed in";
+    const out = document.createElement("button");
+    out.type = "button";
+    out.className = "auth-signout";
+    out.textContent = "Sign out";
+    out.addEventListener("click", async () => {
+      await fetch("auth/logout", { method: "POST" });
+      state.auth = { ...state.auth, user: null };
+      paintAuth();
+      resetChat();
+      await refreshPinCount();
+      loadSessions();
+    });
+    row.append(name, out);
+    const note = document.createElement("p");
+    note.className = "auth-note";
+    note.textContent = "Chats and pinned charts sync across your devices.";
+    els.historyAuth.append(row, note);
+  } else {
+    const a = document.createElement("a");
+    a.className = "auth-btn";
+    a.href = `auth/login?next=${encodeURIComponent(location.pathname + location.hash)}`;
+    a.textContent = "Sign in with Google";
+    const note = document.createElement("p");
+    note.className = "auth-note";
+    note.textContent = "Optional — sync saved chats & pinned dashboards across devices.";
+    els.historyAuth.append(a, note);
+  }
 }
 
 function section(title, html) {
@@ -2299,7 +2346,15 @@ async function boot() {
   window.addEventListener("hashchange", followHash);
   setMode();
 
-  const [rolesRes, catRes] = await Promise.allSettled([fetch("api/roles"), fetch("api/catalog")]);
+  const [rolesRes, catRes, authRes] = await Promise.allSettled([
+    fetch("api/roles"),
+    fetch("api/catalog"),
+    fetch("api/auth/status"),
+  ]);
+  if (authRes.status === "fulfilled" && authRes.value.ok) {
+    state.auth = await authRes.value.json();
+    paintAuth();
+  }
   if (rolesRes.status === "fulfilled" && rolesRes.value.ok) {
     const rData = await rolesRes.value.json();
     state.roles = rData.roles || [];

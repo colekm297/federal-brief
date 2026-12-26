@@ -22,10 +22,20 @@ from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from .auth import (
+    OAUTH_STATE_COOKIE,
+    OAUTH_STATE_TTL_SECONDS,
+    SESSION_COOKIE,
+    SESSION_TTL_SECONDS,
+    AuthConfig,
+    OIDCAuthenticator,
+    decode_session_cookie,
+    encode_session_cookie,
+)
 from .chat import ConversationalAnalyst
 from .engine import DEFAULT_ANALYTICS_DB, PeopleAnalyticsEngine
 from .governance import ANALYTICS_ROLES, DEFAULT_ROLE_ID, AnalyticsAccessDenied, AnalyticsRole, get_role
@@ -71,24 +81,32 @@ def _client_ip(request: Request, *, trusted_proxies: int) -> str:
 
 
 class _VisitorIsolationMiddleware(BaseHTTPMiddleware):
-    """Assign each public visitor an isolated anonymous HttpOnly cookie ID."""
+    """Assign each visitor an isolated ID: signed-in OIDC account if present, else anonymous cookie."""
 
-    def __init__(self, app, *, enabled: bool) -> None:
+    def __init__(self, app, *, enabled: bool, auth_config: AuthConfig | None = None) -> None:
         super().__init__(app)
         self.enabled = enabled
+        self.auth_config = auth_config
 
     async def dispatch(self, request: Request, call_next):
-        if not self.enabled:
-            request.state.visitor_id = "default"
-            return await call_next(request)
-        existing = request.cookies.get(_VISITOR_COOKIE, "")
-        if _VISITOR_RE.match(existing):
-            visitor_id = existing
-            needs_cookie = False
+        auth_user = None
+        if self.auth_config and self.auth_config.enabled:
+            auth_user = decode_session_cookie(request.cookies.get(SESSION_COOKIE), self.auth_config.session_secret)
+        request.state.auth_user = auth_user
+
+        needs_cookie = False
+        if self.enabled:
+            existing = request.cookies.get(_VISITOR_COOKIE, "")
+            if _VISITOR_RE.match(existing):
+                anon_id = existing
+            else:
+                anon_id = uuid.uuid4().hex[:24]
+                needs_cookie = True
         else:
-            visitor_id = uuid.uuid4().hex[:24]
-            needs_cookie = True
-        request.state.visitor_id = visitor_id
+            anon_id = "default"
+
+        request.state.anon_visitor_id = anon_id
+        request.state.visitor_id = auth_user.visitor_id if auth_user is not None else anon_id
         response = await call_next(request)
         if needs_cookie:
             is_https = (
@@ -97,7 +115,7 @@ class _VisitorIsolationMiddleware(BaseHTTPMiddleware):
             )
             response.set_cookie(
                 key=_VISITOR_COOKIE,
-                value=visitor_id,
+                value=anon_id,
                 max_age=2_592_000,
                 path="/",
                 httponly=True,
@@ -111,10 +129,28 @@ def create_app(
     db_path: Path | None = None,
     state_db_path: Path | None = None,
     audit_path: Path | None = None,
+    state_backend: Any = None,
+    auth_config: AuthConfig | None = None,
+    authenticator: OIDCAuthenticator | None = None,
 ) -> Starlette:
     engine = PeopleAnalyticsEngine(db_path=db_path or DEFAULT_ANALYTICS_DB, audit_path=audit_path)
-    store = AnalyticsStore(db_path=state_db_path or DEFAULT_STATE_DB)
+    store = AnalyticsStore(db_path=state_db_path or DEFAULT_STATE_DB, state_backend=state_backend)
     analyst = ConversationalAnalyst(engine, store)
+    auth_cfg = auth_config if auth_config is not None else AuthConfig.from_env()
+    oidc = authenticator if authenticator is not None else (OIDCAuthenticator(auth_cfg) if auth_cfg.enabled else None)
+
+    def _is_https(request: Request) -> bool:
+        return (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        )
+
+    def _callback_uri(request: Request) -> str:
+        if auth_cfg.public_base_url:
+            return f"{auth_cfg.public_base_url}/auth/callback"
+        scheme = "https" if _is_https(request) else request.url.scheme
+        host = request.headers.get("host") or request.url.netloc
+        return f"{scheme}://{host}/auth/callback"
 
     async def index(_request: Request):
         return FileResponse(WEB_DIR / "index.html")
@@ -134,7 +170,86 @@ def create_app(
             "ai_task_profiles": info.get("ai_task_profiles", 0),
             "llm_mode": analyst.llm_mode(),
             "budget": store.get_budget_status(),
+            "state_persistence": store.state_persistence,
+            "auth_enabled": auth_cfg.enabled,
         })
+
+    async def auth_status(request: Request):
+        user = getattr(request.state, "auth_user", None)
+        return JSONResponse({
+            "enabled": auth_cfg.enabled,
+            "user": user.as_public_dict() if user is not None else None,
+            "state_persistence": store.state_persistence,
+        })
+
+    async def auth_login(request: Request):
+        if not auth_cfg.enabled or oidc is None:
+            return JSONResponse({"error": "Sign-in is not configured on this server."}, status_code=404)
+        return_to = request.query_params.get("next", "/")
+        try:
+            url, state_cookie = await run_in_threadpool(
+                oidc.start_login,
+                redirect_uri=_callback_uri(request),
+                return_to=return_to,
+            )
+        except Exception as exc:
+            return JSONResponse({"error": f"Unable to start sign-in: {exc}"}, status_code=502)
+        resp = RedirectResponse(url=url, status_code=302)
+        resp.set_cookie(
+            key=OAUTH_STATE_COOKIE,
+            value=state_cookie,
+            max_age=OAUTH_STATE_TTL_SECONDS,
+            path="/",
+            httponly=True,
+            samesite="lax",
+            secure=_is_https(request),
+        )
+        return resp
+
+    async def auth_callback(request: Request):
+        if not auth_cfg.enabled or oidc is None:
+            return JSONResponse({"error": "Sign-in is not configured on this server."}, status_code=404)
+        code = request.query_params.get("code", "")
+        state = request.query_params.get("state", "")
+        if not code or not state:
+            return JSONResponse({"error": "Missing OAuth code or state."}, status_code=400)
+        try:
+            user, return_to = await run_in_threadpool(
+                oidc.complete_callback,
+                code=code,
+                state=state,
+                state_cookie=request.cookies.get(OAUTH_STATE_COOKIE),
+                redirect_uri=_callback_uri(request),
+            )
+        except Exception as exc:
+            return JSONResponse({"error": f"Sign-in verification failed: {exc}"}, status_code=401)
+        anon_id = str(getattr(request.state, "anon_visitor_id", "") or "")
+        if anon_id and anon_id != user.visitor_id:
+            await run_in_threadpool(store.merge_visitor_state, anon_id, user.visitor_id)
+        session_cookie = encode_session_cookie(user, auth_cfg.session_secret)
+        resp = RedirectResponse(url=return_to, status_code=302)
+        resp.delete_cookie(key=OAUTH_STATE_COOKIE, path="/")
+        resp.set_cookie(
+            key=SESSION_COOKIE,
+            value=session_cookie,
+            max_age=SESSION_TTL_SECONDS,
+            path="/",
+            httponly=True,
+            samesite="lax",
+            secure=_is_https(request),
+        )
+        return resp
+
+    async def auth_logout(request: Request):
+        resp = JSONResponse({"ok": True})
+        resp.delete_cookie(
+            key=SESSION_COOKIE,
+            path="/",
+            httponly=True,
+            samesite="lax",
+            secure=_is_https(request),
+        )
+        return resp
 
     async def roles(_request: Request):
         return JSONResponse({
@@ -437,6 +552,10 @@ def create_app(
     routes = [
         Route("/", index),
         Route("/api/health", health),
+        Route("/api/auth/status", auth_status, methods=["GET"]),
+        Route("/auth/login", auth_login, methods=["GET"]),
+        Route("/auth/callback", auth_callback, methods=["GET"]),
+        Route("/auth/logout", auth_logout, methods=["POST"]),
         Route("/api/roles", roles),
         Route("/api/catalog", catalog),
         Route("/api/budget", budget),
@@ -461,7 +580,7 @@ def create_app(
 
     app = Starlette(debug=False, routes=routes,
                     exception_handlers={AnalyticsAccessDenied: denied, _BadRequest: bad_request})
-    app.add_middleware(_VisitorIsolationMiddleware, enabled=public_mode)
+    app.add_middleware(_VisitorIsolationMiddleware, enabled=public_mode, auth_config=auth_cfg)
     return app
 
 
