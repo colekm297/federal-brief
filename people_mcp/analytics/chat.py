@@ -3320,7 +3320,7 @@ class ConversationalAnalyst:
         # 11. 2024 FEVS Climate Scorecard
         if any(k in low for k in ("fevs", "engagement", "survey", "climate", "culture", "leadership trust", "leaders lead", "supervisor effectiveness", "supervisor score", "supervisor rating", "workload", "burnout", "satisfaction", "intent to leave", "morale", "innovation", "learning")):
             cut_dim = "supervisory_tier" if ("supervisor" in low and ("vs" in low or "by" in low or "compared" in low)) else (
-                "tenure_band" if "tenure" in low else ("age_group" if "age" in low else None)
+                "tenure_band" if re.search(r"\btenure\b", low) else ("age_group" if re.search(r"\bage\b", low) else None)
             )
             level = "cut" if cut_dim else ("sub_agency" if (subs or depts or "bureau" in low or role.scope_level == "sub_agency_code") else "department")
             res = self.engine.query_fevs_climate(role, level=level, cut_dimension=cut_dim, department_codes=depts, sub_agency_codes=subs, limit=15)
@@ -3527,7 +3527,7 @@ class ConversationalAnalyst:
 
         # 14. Multi-Cut Attrition across arbitrary time windows (driven from registry.MONTHLY_CUT_DIMENSIONS)
         monthly_cut_map = {kw: d.column for d in MONTHLY_CUT_DIMENSIONS for kw in d.keywords}
-        matched_mc = next((ct for kw, ct in monthly_cut_map.items() if kw in low), None)
+        matched_mc = next((ct for kw, ct in monthly_cut_map.items() if re.search(rf"\b{re.escape(kw)}s?\b", low)), None)
         if matched_mc and any(k in low for k in ("attrition", "quit", "drp", "deferred", "hiring", "backfill", "separation", "retention")):
             res = self.engine.query_monthly_cut_attrition(role, cut_type=matched_mc, window=window, department_codes=depts, sub_agency_codes=subs)
             qspec_c = {"tool": "monthly_cut_attrition", "visual_kind": "chart", "args": {"cut_type": matched_mc, "window": window, "department_codes": depts, "sub_agency_codes": subs}}
@@ -3569,7 +3569,7 @@ class ConversationalAnalyst:
 
         # 15. Non-sensitive snapshot cuts (driven from registry.SNAPSHOT_CUT_DIMENSIONS)
         cut_keywords = {kw: d.column for d in SNAPSHOT_CUT_DIMENSIONS for kw in d.keywords}
-        matched_dim = next((dim for kw, dim in cut_keywords.items() if kw in low), None)
+        matched_dim = next((dim for kw, dim in cut_keywords.items() if re.search(rf"\b{re.escape(kw)}s?\b", low)), None)
         if matched_dim and not any(k in low for k in ("attrition", "drp", "quit", "hiring", "backfill", "separation")) and not _asks_span_of_control(low):
             res = self.engine.query_snapshot_cut(role, dimension=matched_dim, department_codes=depts, sub_agency_codes=subs)
             qspec_c = {"tool": "snapshot_cut", "visual_kind": "chart", "args": {"dimension": matched_dim, "department_codes": depts, "sub_agency_codes": subs}}

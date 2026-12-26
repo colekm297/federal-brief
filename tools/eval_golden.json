@@ -1,0 +1,168 @@
+[
+  {
+    "id": "ent_hc_and_it_followup",
+    "category": "grounding_followup",
+    "role": "enterprise_analyst",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "Which department had the steepest percentage headcount drop?",
+        "must_contain_any": ["Treasury"],
+        "must_not_contain": ["Data, Math & Information Technology", "Hc Start by Code"],
+        "expect_denied": false
+      },
+      {
+        "q": "How does it compare to voluntary quits in that department?",
+        "must_contain_any": ["Treasury", "quit", "voluntary"],
+        "must_not_contain": ["Data, Math & Information Technology"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "ent_total_lookup",
+    "category": "lookup_precision",
+    "role": "enterprise_analyst",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "How many federal employees are there?",
+        "must_contain_any": ["1,180,033", "active employees"],
+        "must_not_contain": ["Data, Math & Information Technology"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "ent_drp_payroll_honesty",
+    "category": "payroll_caveats",
+    "role": "enterprise_analyst",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "What was the annualized payroll impact of Deferred Resignation (DRP) exits across departments?",
+        "must_contain_any": ["annualized", "base", "reported"],
+        "must_not_contain": ["realized budgetary savings", "saved taxpayers"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "ent_span_word_trap",
+    "category": "routing_precision",
+    "role": "enterprise_analyst",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "Compare NOAA and Census Bureau headcount change over the 13-month span.",
+        "must_contain_any": ["NOAA", "Census"],
+        "must_not_contain_visual_title": ["Span of Control"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "ent_driver_honesty",
+    "category": "statistical_honesty",
+    "role": "enterprise_analyst",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "What 2024 survey scores predict voluntary quit rates across federal bureaus?",
+        "must_contain_any": ["do not predict", "not predictive", "held-out", "guessing the average"],
+        "must_not_contain": ["caused higher quits", "drives voluntary attrition"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "ent_dod_pay_redaction",
+    "category": "opm_redaction",
+    "role": "enterprise_analyst",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "What is the median annual salary at the Department of Defense?",
+        "must_contain_any": ["redact", "redacted", "not report", "withheld"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "ent_rif_precision",
+    "category": "metric_precision",
+    "role": "enterprise_analyst",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "How many federal employees were laid off through formal reductions in force?",
+        "must_contain_any": ["380", "reduction", "RIF"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "noaa_pay_refused",
+    "category": "rbac_pay",
+    "role": "noaa_manager",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "What is the median annual pay at NOAA?",
+        "must_not_contain": ["$12", "$13", "$14", "$11", "$10"],
+        "expect_denied": true
+      }
+    ]
+  },
+  {
+    "id": "noaa_cross_org_refused",
+    "category": "rbac_org",
+    "role": "noaa_manager",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "Compare NOAA headcount to the U.S. Census Bureau.",
+        "expect_denied": true
+      }
+    ]
+  },
+  {
+    "id": "noaa_state_codes_upper",
+    "category": "visual_labels",
+    "role": "noaa_manager",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "Show NOAA active headcount by duty state.",
+        "check_uppercase_state_labels": true,
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "noaa_complementary_suppression_wording",
+    "category": "privacy_wording",
+    "role": "noaa_manager",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "Break down NOAA headcount by work schedule.",
+        "must_not_contain": ["fewer than 5 employees", "less than 5 employees", "under 5 employees"],
+        "expect_denied": false
+      }
+    ]
+  },
+  {
+    "id": "census_scoped_pay_allowed",
+    "category": "rbac_scoped_pay",
+    "role": "census_hrbp",
+    "filters": {"window": "13m"},
+    "turns": [
+      {
+        "q": "What is median pay at the U.S. Census Bureau?",
+        "must_contain_any": ["$", "Census"],
+        "expect_denied": false
+      }
+    ]
+  }
+]
