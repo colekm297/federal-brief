@@ -96,6 +96,11 @@ class _MockOIDCAuthenticator(OIDCAuthenticator):
         return {"id_token": self.next_id_token}
 
 
+@pytest.fixture(autouse=True)
+def _allow_synthetic_db(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PEOPLE_ANALYTICS_MADE_UP", "1")
+
+
 @pytest.fixture(scope="module")
 def synth_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("persist_auth_db")

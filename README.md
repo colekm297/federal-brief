@@ -2,7 +2,7 @@
 
 **Live public app:** [The Federal Brief: ask about the federal workforce](https://federal-brief-322973044211.us-central1.run.app)
 
-A conversational people analytics app over real US federal workforce data, and the access-controlled Python MCP server its agent gets data through (**1.18M active employees** across 7 cabinet departments, 14 monthly snapshots from August 2025 through September 2026, 1.3M FEVS engagement responses, O\*NET 31.1 occupation profiles, and Anthropic's Economic Index AI task-exposure dataset).
+A conversational people analytics app over real US federal workforce data, and the access-controlled Python MCP server its agent gets data through (**1.20M active employees** across 7 cabinet departments and NASA, 14 monthly snapshots from August 2025 through September 2026, 1.3M FEVS engagement responses, O\*NET 31.1 occupation profiles, and Anthropic's Economic Index AI task-exposure dataset).
 
 The rule the code is built around: **access decisions happen in server and query code, before any row reaches the language model.** The model never decides who can see compensation, which organizations are in scope, whether a group is too small to show (`n < 5`), or how rates are calculated. A prompt can be talked out of a rule. A bound SQL predicate cannot.
 
@@ -17,7 +17,7 @@ Try it live at **[federal-brief-322973044211.us-central1.run.app](https://federa
 ### What you can do in the app
 - **Multi-turn conversational analysis:** Ask plain-English questions and follow-ups about headcount shifts, Deferred Resignation Program (DRP) departures and annualized payroll impact, hiring vs. separation trends, compensation distributions, leadership/engagement climate, restructuring impact, and AI task automation vs. augmentation.
 - **Role-based access control:** Switch the simulated role in the header to see the same question, and every pinned chart, re-run under different permissions:
-  - **Enterprise Analyst:** All 7 departments (1.18M active employees), full pay visibility.
+  - **Enterprise Analyst:** Seven cabinet departments and NASA (1.20M active employees), full pay visibility.
   - **HRBP (U.S. Census Bureau):** Scoped strictly to Census (`CM63`), pay visible; cross-agency requests are refused before query execution.
   - **Manager (NOAA):** Scoped strictly to NOAA (`CM54`), compensation redacted or refused.
 - **Charts, CSV export & pinned dashboard:** SVG charts (ranked bars, diverging change bars, multi-line trends, survey-score correlations with 95% ranges, bureau scatters), CSV downloads re-run under the active role, a **How this was calculated** drawer, and a **Dashboard** tab where pinned visuals re-run when you switch roles and show no data if the new role is refused.
@@ -54,6 +54,7 @@ Key design choices:
 - **Single source of truth (`registry.py`):** Dimensions, workforce cuts, and time windows are defined once and flow through cube generation, query execution, factor models, semantic definitions, and UI pickers.
 - **Statistics:** A ridge model asks whether 2024 survey scores and workforce traits line up with later exits across 86 bureaus. It is judged only on bureaus it has not seen: 5-fold cross-validation over 40 shuffles with the penalty chosen inside each training fold, the same again without the most extreme bureau, and whole departments held out. It lists factors only when all three beat guessing the average. **For the government as a whole, none of the four outcomes passes in any of the eight time windows** (voluntary quits over the full period: cross-validated R² -0.02, against 0.21 in-sample), so the app says so and shows each score's own correlation with a 95% range and a correction for testing all 19. Quartile comparisons are tested against shuffled bureaus and are never called tipping points. Bureau-level results say nothing about which people quit.
 - **Answers are checked against their tables:** Before a model answer is shown, the server compares its figures, rankings and dates with the results of that turn. A figure beside the wrong name, an invented figure or a false "highest" goes back to the model once with the correction, then is repaired or dropped (`answer_checks.py`). If the rewrite is worse than the first draft, the first draft is used. Cause words and factor rankings are removed from answers about the factor model. Other claims without a number are not checked.
+- **Every number is counted twice (`people_mcp/proof/`):** The code that checks shares nothing with the code that answers. When the database is built, all 3.7 million cells of the pre-counted tables are recounted from OPM's raw files, the totals are held against the ones OPM publishes itself, and any group that moves too much in a month needs a written reason. One mismatch and the build fails, and the server won't open a database without a passing seal. Then each answer, chart, table, download and pin is counted again before it is shown, and the question is read a second time to see that the agency, dates and measure are the ones asked for. If the two counts differ, no number is shown. This covers headcount, hires and exits, and custom SQL it can take apart. Pay, survey scores, years-of-service averages, skills, AI exposure and the factor models aren't counted twice yet, and those answers say so.
 - **Small groups:** Headcounts, event counts, the rates built on them, and pay figures are each checked against the number of people behind them. Under 5 is hidden in prose, charts and CSV. When only one cell in an answer is hidden, another is hidden too, so a total in the same answer cannot be subtracted back. The app does not say which of the hidden cells is small.
 
 What small-group suppression does not do: each answer is checked on its own. Someone who compares several differently filtered answers can still narrow down a small group. Attribute shares such as manager share, the restructuring score, and the bureau scatter and factor models (bureaus of 100+ employees) are not checked for a small numerator. Stopping that needs query tracking or added noise, which this demo does not have. The source data is public and de-identified.
@@ -64,16 +65,16 @@ What small-group suppression does not do: each answer is checked on its own. Som
 
 Built entirely from unauthenticated US government and public research datasets (no employee names or IDs, and no race, sex or disability columns; age bracket and a veteran indicator are included):
 
-- **US OPM Federal Workforce Data (EHRI Status & Dynamics):** 7 cabinet departments (`DOD`, `HS`, `TR`, `HE`, `AG`, `CM`, `DL`), 14 monthly snapshots from August 2025 through September 2026 (`1,319,480` starting -> `1,180,033` latest active employees), plus 13 months of accessions (`101,333`) and separations (`209,927`, including OPM's `drp_indicator` for the 2025 Deferred Resignation Program).
+- **US OPM Federal Workforce Data (EHRI Status & Dynamics):** 7 cabinet departments (`DOD`, `HS`, `TR`, `HE`, `AG`, `CM`, `DL`) and NASA (`NN`), 14 monthly snapshots from August 2025 through September 2026 (`1,337,093` starting -> `1,197,185` latest active employees), plus 13 months of accessions (`105,912`) and separations (`214,116`, including OPM's `drp_indicator` for the 2025 Deferred Resignation Program).
 - **Federal Employee Viewpoint Survey (OPM FEVS 2022–2024):** `468,076` respondents in 2024 (`1,300,717` across 2022–2024) matched to `86` sub-agencies.
 - **O\*NET 31.1 + Anthropic Economic Index:** `3,020` occupation-level task profiles separating AI task automation vs. augmentation shares across federal job series.
 
 Data caveats enforced in every relevant answer:
-- **Hires minus exits does not equal the headcount change.** From the end of September 2025 to the end of September 2026, headcount fell by 116,999 while recorded hires minus exits was -25,138. Headcount is a count of people in pay status on the last day of a month. Hires and exits are personnel actions, which agencies report separately and often late. Every answer and CSV that shows both also shows the gap.
+- **Hires minus exits does not equal the headcount change.** From the end of September 2025 to the end of September 2026, headcount fell by 117,361 while recorded hires minus exits was -24,311. Headcount is a count of people in pay status on the last day of a month. Hires and exits are personnel actions, which agencies report separately and often late. Every answer and CSV that shows both also shows the gap.
 - People whose last day was September 30, 2025 are still in that month's headcount, so most of the September 2025 buyout wave leaves the count in October.
 - OPM's monthly files have holes. June 2026 repeats about 13,300 rows for four Defense components. September 2025 looks about 13,900 short in 16 Defense components. OPM's release notes say about 10,000 Army records are missing from September 2026. The app says so when a comparison opens or closes on one of these months.
 - The newest months are incomplete: earlier months gained 11% to 57% of their exits after their own file came out.
-- "Involuntary" exits are mostly terminations and expired appointments. Layoffs (reductions in force) are 380 of the 16,001.
+- "Involuntary" exits are mostly terminations and expired appointments. Layoffs (reductions in force) are 380 of the 16,051.
 - OPM redacts pay records for sensitive Defense and Homeland Security positions; pay metrics state their exact reported denominators and never present annualized payroll of departing employees as realized budgetary savings.
 - OPM microdata is de-identified (no employee names, IDs, or reporting trees); security operates on real department and sub-agency org units.
 
@@ -156,12 +157,17 @@ claude mcp add federal-brief --env PEOPLE_ANALYTICS_ROLE=noaa_manager -- \
 ## Verification & Tests
 
 ```bash
-make test             # full local suite (497 tests; needs both local databases)
+make test             # full local suite (539 tests; needs both local databases)
 make test-fixture     # CI mode: synthetic data, no download (257 tests, any skip fails the run)
 make verify           # independently recompute headline OPM figures directly from raw parquets
+make proof            # recount every table, plant 104 errors, ask 300 fresh questions, run the tests
 ```
 
-CI (`.github/workflows/ci.yml`) runs `make test-fixture` across Python 3.11 and 3.12 on every push. It covers the MCP server, SQL suppression, answer checks, the factor model's statistics, storage and roles. `tests/test_analytics_platform.py` and `tests/test_hires_exits_headcount.py`, which exercise the web app and prebuilt tools against the real warehouse, run locally only because the database is not in the repository.
+`python -m people_mcp.proof ship` is how it deploys: everything above, then a version with no readers, 20 fresh questions to it, then readers, then more questions, and straight back to the old version if one is wrong. The image also runs the checks on itself as it is built, so a deploy that skips the command still can't ship a build that fails. `python -m people_mcp.proof nightly URL` asks the live site 20 new questions, without calling the AI, and compares the answers with OPM's files.
+
+`tests/ai_answers.json` holds 62 real turns by the live model, read one by one, with the main numbers checked against OPM's raw files. Ten were wrong or missed the question: three on dates, one that added two kinds of exit together, three that looked for the Army or Navy by bureau name, one that gave everyone's number for full-time staff, one wrong state, and one that never answered. The checks have to stop those ten and leave the other 52 alone. Replaying them costs nothing.
+
+CI (`.github/workflows/ci.yml`) runs `make test-fixture` across Python 3.11 and 3.12 on every push. It covers the MCP server, SQL suppression, answer checks, the factor model's statistics, storage and roles. `tests/test_analytics_platform.py` and `tests/test_hires_exits_headcount.py`, which exercise the web app and prebuilt tools against the real warehouse, run locally only because the database is not in the repository. CI also builds the whole app database from made-up people (`tests/made_up.py`) and runs the double count, the planted errors and 300 fresh questions on it.
 
 ### Repository Layout
 
@@ -179,6 +185,7 @@ people_mcp/
     storage.py      SQLite persistence (visitor-isolated sessions/pins, $5/mo spend cap)
     web_server.py   Starlette/Uvicorn web app & JSON API
     web/            The Federal Brief frontend (HTML, CSS, vanilla JS, SVG charts)
+  proof/            the second count: shares no code with analytics/, see its __init__.py
   server.py         MCP server (10 HR tools, 16 analytics tools)
   service.py        audited MCP service boundary
   rbac.py           MCP principal registry & authorization predicates

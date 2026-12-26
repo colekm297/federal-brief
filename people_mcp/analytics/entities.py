@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import Any
 
 from . import answer_checks
-from .registry import TIME_PERIODS
+from .registry import ALL_PERIODS, MONTH_NAMES, TIME_PERIODS
 from .taxonomy import MAJOR_FUNCTIONS
 
 DEPT_ALIASES: dict[str, str] = {
@@ -22,6 +22,7 @@ DEPT_ALIASES: dict[str, str] = {
     "agriculture": "AG", "usda": "AG",
     "commerce": "CM",
     "labor": "DL", "dol": "DL",
+    "nasa": "NN", "space agency": "NN", "national aeronautics and space administration": "NN",
 }
 
 BUREAU_ALIASES: dict[str, tuple[str, str]] = {
@@ -48,6 +49,14 @@ BUREAU_ALIASES: dict[str, tuple[str, str]] = {
     "bls": ("DLLS", "Bureau of Labor Statistics"),
     "space force": ("AF4G", "U.S. Space Force"),
     "corps of engineers": ("ARCE", "U.S. Army Corps of Engineers"),
+    "johnson space center": ("NN72", "Johnson Space Center"),
+    "kennedy space center": ("NN76", "Kennedy Space Center"),
+    "marshall space flight center": ("NN62", "Marshall Space Flight Center"),
+    "goddard": ("NN51", "Goddard Space Flight Center"),
+    "langley": ("NN23", "Langley Research Center"),
+    "glenn research center": ("NN22", "Glenn Research Center"),
+    "ames research center": ("NN21", "Ames Research Center"),
+    "stennis": ("NN64", "Stennis Space Center"),
 }
 
 _ENTITY_ALIASES = answer_checks.entity_aliases(BUREAU_ALIASES)
@@ -84,7 +93,7 @@ _UPPER_ACRO = {
     "ice", "cisa", "uscis", "osha", "msha", "bls", "dod", "dhs", "hhs", "usda", "dha",
     "dla", "disa", "dtra", "dcma", "dcaa", "dfas", "deca", "t2com", "hrsa", "ihs", "fsis",
     "nrcs", "aphis", "ars", "usmc", "usaf", "usn", "usa", "sba", "epa", "nsa", "cia", "dia",
-    "it", "hr", "ai", "stem", "ses", "gs", "rif", "drp", "opm", "fevs",
+    "nasa", "it", "hr", "ai", "stem", "ses", "gs", "rif", "drp", "opm", "fevs",
 }
 _LOWER_MINOR = {"of", "the", "and", "for", "in", "to", "on", "at", "by", "from", "with"}
 
@@ -132,6 +141,14 @@ def _short_name(name: str) -> str:
         ("BUREAU OF LABOR STATISTICS", "BLS"),
         ("HEALTH AND HUMAN SERVICES", "Health & Human Services"),
         ("HOMELAND SECURITY", "Homeland Security"),
+        ("NATIONAL AERONAUTICS AND SPACE ADMINISTRATION", "NASA"),
+        ("HEADQUARTERS, NASA", "NASA Headquarters"),
+        ("LYNDON B. JOHNSON SPACE CENTER", "Johnson Space Center"),
+        ("JOHN F. KENNEDY SPACE CENTER", "Kennedy Space Center"),
+        ("GEORGE C. MARSHALL SPACE FLIGHT CENTER", "Marshall Space Flight Center"),
+        ("JOHN GLENN RESEARCH CENTER AT LEWIS FIELD", "Glenn Research Center"),
+        ("NEIL A. ARMSTRONG FLIGHT RESEARCH CENTER", "Armstrong Flight Research Center"),
+        ("JOHN C. STENNIS SPACE CENTER", "Stennis Space Center"),
     ]
     up = s.upper()
     for old, new in replacements:
@@ -176,6 +193,32 @@ def _fmt_usd(v: Any) -> str:
     return f"${int(round(float(v))):,}"
 
 
+_MONTH_NO = {name[:3].lower(): number for number, name in MONTH_NAMES.items()}
+_MONTH_YEAR = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (20\d\d)\b")
+
+
+def _typed_months(low: str) -> str | None:
+    """Dates typed out: "since March 2026", "from October 2025 to March 2026", "in December 2025", "fiscal year 2026"."""
+    first, last = ALL_PERIODS[1], ALL_PERIODS[-1]
+    if re.search(r"\bthis year\b|\byear to date\b|\bso far (?:in )?(?:2026|this year)\b", low):
+        return "2026ytd"
+    if m := re.search(r"\b(?:fiscal year|fiscal|fy) ?'?(?:20)?(2[67])\b(?! ?q)", low):
+        return f"20{int(m[1]) - 1}10-{last}" if m[1] == "26" else None
+    low = re.sub(r"\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*) (to|through|and|until|-) ((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*) (20\d\d)\b", r"\1 \4 \2 \3 \4", low)
+    said = [f"{year}{_MONTH_NO[month]}" for month, year in _MONTH_YEAR.findall(low)]
+    if not said or any(not ALL_PERIODS[0] <= p <= last for p in said):
+        return None
+    if len(said) == 2 and re.search(r"\b(?:from|between|to|through)\b", low):
+        a, b = sorted(said)
+        a = max(a, first)
+        return next((tp.id for tp in TIME_PERIODS if (tp.start_period, tp.end_period) == (a, b)), f"{a}-{b}")
+    if len(said) == 1 and re.search(r"\bsince\b|\bafter\b", low):
+        return f"{max(said[0], first)}-{last}"
+    if len(said) == 1 and re.search(r"\b(?:in|during|for)\b", low) and said[0] >= first:
+        return f"{said[0]}-{said[0]}"
+    return None
+
+
 def _extract_entities(text: str) -> dict[str, Any]:
     low = f" {text.lower()} "
     depts: list[str] = []
@@ -187,7 +230,10 @@ def _extract_entities(text: str) -> dict[str, Any]:
         if re.search(rf"\b{re.escape(k)}\b", low) and code not in bureaus:
             bureaus.append(code)
     funcs: list[str] = []
+    # An agency's own name is not a kind of work. "Homeland Security" used to count only its security jobs, 167,180 of 225,910 people.
     func_hay = low
+    for k in sorted([*DEPT_ALIASES, *BUREAU_ALIASES], key=len, reverse=True):
+        func_hay = re.sub(rf"\b{re.escape(k)}\b", " ", func_hay)
     for k, fn in sorted(FUNCTION_KEYWORDS.items(), key=lambda kv: -len(kv[0])):
         pat = rf"\b{re.escape(k.strip())}\b"
         if re.search(pat, func_hay):
@@ -223,6 +269,8 @@ def _extract_entities(text: str) -> dict[str, Any]:
                     break
             if window_explicit:
                 break
+        if not window_explicit and (typed := _typed_months(period_text)):
+            window, window_explicit = typed, True
         if not window_explicit and any(p in low for p in ("sep 2026", "september 2026")) and not any(p in low for p in ("since ", "from ", "through ")):
             window = "1m"
             window_explicit = True

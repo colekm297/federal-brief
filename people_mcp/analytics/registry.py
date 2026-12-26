@@ -7,6 +7,7 @@ window happens in exactly one place.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -207,9 +208,13 @@ def resolve_window(
             sp, ep = ep, sp
         idx = ALL_PERIODS.index(sp) if sp in ALL_PERIODS else 1
         base = ALL_PERIODS[max(0, idx - 1)]
-        return (base, sp, ep, f"{sp[:4]}-{sp[4:]} to {ep[:4]}-{ep[4:]}")
+        return (base, sp, ep, f"{period_month_name(sp)} to {period_month_name(ep)}" if sp != ep else period_month_name(sp))
 
     w = (window or DEFAULT_WINDOW_ID).lower().strip()
+    if re.fullmatch(r"20\d{4}-20\d{4}", w):  # two months, first and last
+        a, b = w.split("-")
+        if DYNAMICS_START_PERIOD <= a <= b <= DYNAMICS_END_PERIOD:
+            return resolve_window(start_period=a, end_period=b)
     spec = _PERIOD_BY_ALIAS.get(w, _PERIOD_BY_ALIAS[DEFAULT_WINDOW_ID])
     return (spec.base_period, spec.start_period, spec.end_period, spec.label)
 
@@ -434,7 +439,7 @@ DIMENSIONS: tuple[DimensionSpec, ...] = (
         grain="monthly",
         in_monthly_cuts_cube=True,
         in_snapshot_cuts_cube=True,
-        keywords=("permanent", "term", "contingent"),
+        keywords=("permanent", "term", "contingent", "appointment type"),
         description="Permanent vs. Term / Non-Permanent federal appointments. September 2026 has no usable code for 23,718 of them ('Other / Unspecified'), nearly all temporary: never call those permanent, and use August 2026 (period '202608') for a count of temporary staff.",
     ),
     DimensionSpec(
@@ -444,7 +449,7 @@ DIMENSIONS: tuple[DimensionSpec, ...] = (
         grain="monthly",
         in_monthly_cuts_cube=True,
         in_snapshot_cuts_cube=True,
-        keywords=("patco",),
+        keywords=("patco", "occupational category"),
         description="OPM PATCO classification (Professional, Administrative, Technical, Clerical, Other, Blue Collar).",
     ),
     DimensionSpec(

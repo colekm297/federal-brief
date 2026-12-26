@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: setup data analytics-data web test verify verify-analytics test-analytics-ci eval-offline eval-live validate serve fixture test-fixture
+.PHONY: setup data analytics-data web test verify verify-analytics test-analytics-ci eval-offline eval-live validate proof serve fixture test-fixture
 
 setup:
 	uv venv --python 3.12 .venv
@@ -23,7 +23,7 @@ fixture:
 	$(PY) -m people_mcp.synthetic --out data/synthetic.duckdb
 
 test-fixture: fixture
-	PEOPLE_MCP_DB=data/synthetic.duckdb PEOPLE_MCP_REQUIRE_DB=1 $(PY) -m pytest -q -rs --ignore=tests/test_analytics_platform.py --ignore=tests/test_hires_exits_headcount.py
+	PEOPLE_MCP_DB=data/synthetic.duckdb PEOPLE_MCP_REQUIRE_DB=1 $(PY) -m pytest -q -rs --ignore=tests/test_analytics_platform.py --ignore=tests/test_hires_exits_headcount.py --ignore=tests/test_proof.py
 
 test-analytics-ci:
 	$(PY) -m pytest -q -rs tests/test_analytics_ci_e2e.py
@@ -39,6 +39,9 @@ eval-offline:
 
 eval-live:
 	$(PY) tools/eval_live.py --mode live
+
+proof:
+	$(PY) -m people_mcp.proof all
 
 # Full deterministic local validation gate (data reconciliation + tests + adversarial CI + offline golden eval)
 validate: verify-analytics test test-analytics-ci eval-offline

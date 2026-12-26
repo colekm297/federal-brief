@@ -29,6 +29,7 @@ def client(synthetic_app_bundle, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     db_path, state_db, audit_log = synthetic_app_bundle
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("PEOPLE_ANALYTICS_PUBLIC_MODE", "1")
+    monkeypatch.setenv("PEOPLE_ANALYTICS_MADE_UP", "1")
     app = create_app(db_path=db_path, state_db_path=state_db, audit_path=audit_log)
     return TestClient(app)
 
@@ -213,6 +214,7 @@ def test_ci_visitor_cookie_isolation_and_audit_chain(synthetic_app_bundle, monke
     db_path, state_db, audit_log = synthetic_app_bundle
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("PEOPLE_ANALYTICS_PUBLIC_MODE", "1")
+    monkeypatch.setenv("PEOPLE_ANALYTICS_MADE_UP", "1")
     app = create_app(db_path=db_path, state_db_path=state_db, audit_path=audit_log)
 
     visitor_a = TestClient(app)

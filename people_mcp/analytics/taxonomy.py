@@ -6,9 +6,9 @@ and provides standardized SQL classification expressions for non-sensitive cuts.
 """
 from __future__ import annotations
 
-# Default 7 approved departments (~1.32M starting employees, 468K FEVS responses).
+# The departments this app loads: seven cabinet departments, and NASA since December 24, 2026.
 # Parameterized in build_db.py so scaling to all 123 departments is a single flag.
-DEFAULT_DEPARTMENTS: tuple[str, ...] = ("DOD", "HS", "TR", "HE", "AG", "CM", "DL")
+DEFAULT_DEPARTMENTS: tuple[str, ...] = ("DOD", "HS", "TR", "HE", "AG", "CM", "DL", "NN")
 
 DEPARTMENT_LABELS: dict[str, str] = {
     "DOD": "Department of Defense",
@@ -18,6 +18,7 @@ DEPARTMENT_LABELS: dict[str, str] = {
     "AG": "Department of Agriculture",
     "CM": "Department of Commerce",
     "DL": "Department of Labor",
+    "NN": "National Aeronautics and Space Administration",
 }
 
 # Maps OPM department_code to FEVS agency code(s)
@@ -271,7 +272,7 @@ def major_function_sql(group_col: str = "occupational_group_code", series_col: s
 
 SENIORITY_TIER_SQL = """
 CASE
-  WHEN pay_plan_code IN ('ES', 'EX', 'SL', 'ST', 'AL', 'EF', 'EI') THEN 'Executive (SES / Senior Level)'
+  WHEN pay_plan_code IN ('ES', 'EX', 'SL', 'ST', 'AL') THEN 'Executive (SES / Senior Level)'
   WHEN pay_plan_code IN ('GS', 'GG', 'GM', 'GL', 'GW', 'GP') AND try_cast(grade as integer) >= 14 THEN 'Senior (GS-14 / GS-15)'
   WHEN pay_plan_code IN ('GS', 'GG', 'GM', 'GL', 'GW', 'GP') AND try_cast(grade as integer) IN (12, 13) THEN 'Mid-Senior (GS-12 / GS-13)'
   WHEN pay_plan_code IN ('GS', 'GG', 'GM', 'GL', 'GW', 'GP') AND try_cast(grade as integer) BETWEEN 9 AND 11 THEN 'Mid-Level (GS-9 to GS-11)'

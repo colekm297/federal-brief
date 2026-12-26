@@ -44,10 +44,10 @@ _BUREAUS: list[tuple[str, str, str, str, str, str, int, int | None, bool]] = [
 
 _SERIES: list[tuple[str, str, str, str, str, float, str, float, float, float]] = [
     # (code, name, major_function, occ_cat, stem, ai_exp, ai_tier, job_zone, auto_pct, aug_pct)
-    ("2210", "Information Technology Management", "Data, Math & Information Technology", "Administrative", "STEM - IT", 0.58, "High AI Exposure", 4.0, 42.0, 58.0),
-    ("0801", "General Engineering", "Engineering & Architecture", "Professional", "STEM - Engineering", 0.34, "Moderate AI Exposure", 4.0, 35.0, 65.0),
-    ("1301", "General Physical Science", "Science & Research", "Professional", "STEM - Science", 0.29, "Moderate AI Exposure", 5.0, 31.0, 69.0),
-    ("0343", "Management and Program Analysis", "General Operations & Administration", "Administrative", "Non-STEM", 0.49, "High AI Exposure", 4.0, 44.0, 56.0),
+    ("2210", "Information Technology Management", "Data, Math & Information Technology", "ADMINISTRATIVE", "TECHNOLOGY OCCUPATIONS", 0.58, "High AI Exposure", 4.0, 42.0, 58.0),
+    ("0801", "General Engineering", "Engineering & Architecture", "PROFESSIONAL", "ENGINEERING OCCUPATIONS", 0.34, "Moderate AI Exposure", 4.0, 35.0, 65.0),
+    ("1301", "General Physical Science", "Science & Research", "PROFESSIONAL", "SCIENCE OCCUPATIONS", 0.29, "Moderate AI Exposure", 5.0, 31.0, 69.0),
+    ("0343", "Management and Program Analysis", "General Operations & Administration", "ADMINISTRATIVE", "ALL OTHER OCCUPATIONS", 0.49, "High AI Exposure", 4.0, 44.0, 56.0),
 ]
 
 _STATES = ("MD", "VA", "CA", "WA", "TX", "DC")
@@ -139,18 +139,18 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
                     s = _SERIES[person_idx % len(_SERIES)]
                     st = _STATES[(person_idx + b_idx) % len(_STATES)]
                     sup = "Manager / Supervisor" if person_idx % 6 == 0 else "Individual Contributor"
-                    sen = "Senior (GS-14/15 & SES)" if person_idx % 5 == 0 else "Mid-Level (GS-11-13)"
+                    sen = "Senior (GS-14 / GS-15)" if person_idx % 5 == 0 else "Mid-Senior (GS-12 / GS-13)"
                     grade = "14" if person_idx % 5 == 0 else "12"
                     svc = float(2 + (person_idx % 22))
-                    tband = "20+ yrs" if svc >= 20 else ("10-19 yrs" if svc >= 10 else ("5-9 yrs" if svc >= 5 else "1-4 yrs"))
+                    tband = "20+ yrs" if svc >= 20 else ("10-20 yrs" if svc >= 10 else ("5-10 yrs" if svc >= 5 else "1-3 yrs"))
                     age = "55-59" if svc >= 20 else "35-39"
                     ret_risk = svc >= 20
                     pay = None if redacted else int(base_pay + ((person_idx % 7) - 3) * 4500)
                     emp_rows.append((
                         period, dc, dn, ac, an, sc, sn,
-                        s[2], s[0], s[1], s[3], s[4], "Bachelor's Degree" if person_idx % 2 == 0 else "Master's / Advanced",
+                        s[2], s[0], s[1], s[3], s[4], "BACHELORS DEGREE" if person_idx % 2 == 0 else "MASTERS OR PROFESSIONAL DEGREE",
                         "GS", grade, sen, sup, svc, tband, age, ret_risk,
-                        sched, "Permanent", "Covered" if person_idx % 3 != 0 else "Eligible Not Covered",
+                        sched, "Permanent", "ELIGIBLE_IN_BU" if person_idx % 3 != 0 else "ELIGIBLE_NOT_IN_BU",
                         st, f"{st} Metro Area", f"{st} Metro",
                         pay, redacted, "Veteran" if person_idx % 4 == 0 else "Non-Veteran",
                         s[5], s[6], s[7], s[8], s[9], 1,
@@ -205,9 +205,9 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
             for q in range(2):
                 sep_rows.append((
                     period, dc, dn, ac, an, sc, sn,
-                    s[2], s[0], s[1], s[3], s[4], "Bachelor's Degree",
-                    "GS", "12", "Mid-Level (GS-11-13)", "Individual Contributor",
-                    6.0, "5-9 yrs", "35-39", "Full-Time", "Permanent",
+                    s[2], s[0], s[1], s[3], s[4], "BACHELORS DEGREE",
+                    "GS", "12", "Mid-Senior (GS-12 / GS-13)", "Individual Contributor",
+                    6.0, "5-10 yrs", "35-39", "Full-Time", "Permanent",
                     _STATES[q], f"{_STATES[q]} Metro Area",
                     pay, redacted, "SC", "Quit", "N", "Core Voluntary Quit",
                     s[5], s[6], s[7], 1,
@@ -217,12 +217,12 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
             for d_i in range(drp_n):
                 sep_rows.append((
                     period, dc, dn, ac, an, sc, sn,
-                    s[2], s[0], s[1], s[3], s[4], "Master's / Advanced",
-                    "GS", "14", "Senior (GS-14/15 & SES)", "Individual Contributor",
-                    18.0, "10-19 yrs", "55-59", "Full-Time", "Permanent",
+                    s[2], s[0], s[1], s[3], s[4], "MASTERS OR PROFESSIONAL DEGREE",
+                    "GS", "14", "Senior (GS-14 / GS-15)", "Individual Contributor",
+                    18.0, "10-20 yrs", "55-59", "Full-Time", "Permanent",
                     _STATES[d_i % len(_STATES)], "DC Metro Area",
                     None if redacted else int((base_pay or 100000) + 12000), redacted,
-                    "SD", "Deferred Resignation", "Y", "Deferred Resignation (DRP)",
+                    "SC", "Deferred Resignation", "Y", "Deferred Resignation (DRP)",
                     s[5], s[6], s[7], 1,
                 ))
             # Accessions every month (2 per bureau; 4 in HSBD for growth)
@@ -230,13 +230,13 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
             for h_i in range(hire_n):
                 acc_rows.append((
                     period, dc, dn, ac, an, sc, sn,
-                    s[2], s[0], s[1], s[3], s[4], "Bachelor's Degree",
-                    "GS", "11", "Mid-Level (GS-11-13)", "Individual Contributor",
-                    1.0, "1-4 yrs", "25-29", "Full-Time", "Permanent",
+                    s[2], s[0], s[1], s[3], s[4], "BACHELORS DEGREE",
+                    "GS", "11", "Mid-Level (GS-9 to GS-11)", "Individual Contributor",
+                    1.0, "1-3 yrs", "25-29", "Full-Time", "Permanent",
                     _STATES[h_i % len(_STATES)], "DC Metro Area",
                     None if redacted else int((base_pay or 100000) - 8000), redacted,
-                    "AA", "Competitive Service New Hire", "Competitive New Hire",
-                    "Pathways" if h_i == 0 else "Non-Pathways",
+                    "AC", "Competitive Service New Hire", "Competitive New Hire",
+                    "INTERN" if h_i == 0 else None,
                     s[5], s[6], s[7], 1,
                 ))
 
@@ -255,15 +255,15 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
                 SUM(CASE WHEN supervisory_tier = 'Manager / Supervisor' THEN cnt ELSE 0 END)::BIGINT AS managers_hc,
                 0::BIGINT AS team_leads_hc,
                 SUM(CASE WHEN supervisory_tier = 'Individual Contributor' THEN cnt ELSE 0 END)::BIGINT AS ics_hc,
-                SUM(CASE WHEN seniority_tier = 'Senior (GS-14/15 & SES)' THEN cnt ELSE 0 END)::BIGINT AS senior_band_hc,
-                SUM(CASE WHEN stem_occupation_type LIKE 'STEM%' THEN cnt ELSE 0 END)::BIGINT AS stem_hc,
-                SUM(CASE WHEN education_level_bracket = 'Master''s / Advanced' THEN cnt ELSE 0 END)::BIGINT AS adv_degree_hc,
+                SUM(CASE WHEN seniority_tier IN ('Executive (SES / Senior Level)', 'Senior (GS-14 / GS-15)') THEN cnt ELSE 0 END)::BIGINT AS senior_band_hc,
+                SUM(CASE WHEN stem_occupation_type NOT IN ('ALL OTHER OCCUPATIONS', 'UNSPECIFIED') THEN cnt ELSE 0 END)::BIGINT AS stem_hc,
+                SUM(CASE WHEN education_level_bracket IN ('MASTERS OR PROFESSIONAL DEGREE', 'DOCTORATE DEGREE') THEN cnt ELSE 0 END)::BIGINT AS adv_degree_hc,
                 SUM(CASE WHEN retirement_risk THEN cnt ELSE 0 END)::BIGINT AS retirement_risk_hc,
                 SUM(CASE WHEN appointment_stability = 'Permanent' THEN cnt ELSE 0 END)::BIGINT AS permanent_hc,
                 0::BIGINT AS term_hc,
                 SUM(CASE WHEN work_schedule_group = 'Full-Time' THEN cnt ELSE 0 END)::BIGINT AS full_time_hc,
-                SUM(cnt)::BIGINT AS union_eligible_hc,
-                SUM(CASE WHEN bargaining_unit_status = 'Covered' THEN cnt ELSE 0 END)::BIGINT AS union_covered_hc,
+                SUM(CASE WHEN bargaining_unit_status IN ('ELIGIBLE_IN_BU', 'ELIGIBLE_NOT_IN_BU') THEN cnt ELSE 0 END)::BIGINT AS union_eligible_hc,
+                SUM(CASE WHEN bargaining_unit_status = 'ELIGIBLE_IN_BU' THEN cnt ELSE 0 END)::BIGINT AS union_covered_hc,
                 SUM(CASE WHEN annual_pay IS NOT NULL THEN cnt ELSE 0 END)::BIGINT AS pay_reported_hc,
                 SUM(CASE WHEN annual_pay IS NULL THEN cnt ELSE 0 END)::BIGINT AS pay_redacted_hc,
                 SUM(COALESCE(annual_pay, 0)::DOUBLE * cnt) AS pay_sum,
@@ -286,7 +286,7 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
                    SUM(cnt)::BIGINT AS hires_total,
                    SUM(cnt)::BIGINT AS hires_competitive,
                    0::BIGINT AS hires_excepted, 0::BIGINT AS hires_executive, 0::BIGINT AS hires_transfer_in,
-                   SUM(CASE WHEN pathways_group = 'Pathways' THEN cnt ELSE 0 END)::BIGINT AS hires_pathways,
+                   SUM(CASE WHEN pathways_group IS NOT NULL THEN cnt ELSE 0 END)::BIGINT AS hires_pathways,
                    SUM(CASE WHEN ai_exposure_tier = 'High AI Exposure' THEN cnt ELSE 0 END)::BIGINT AS hires_high_ai
             FROM accessions GROUP BY 1,2,3,4
         ),
@@ -301,8 +301,8 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
                    0::BIGINT AS seps_involuntary_rif,
                    0::BIGINT AS seps_transfer_out,
                    0::BIGINT AS seps_other,
-                   SUM(CASE WHEN stem_occupation_type LIKE 'STEM%' THEN cnt ELSE 0 END)::BIGINT AS seps_stem,
-                   SUM(CASE WHEN seniority_tier = 'Senior (GS-14/15 & SES)' THEN cnt ELSE 0 END)::BIGINT AS seps_senior_band,
+                   SUM(CASE WHEN stem_occupation_type NOT IN ('ALL OTHER OCCUPATIONS', 'UNSPECIFIED') THEN cnt ELSE 0 END)::BIGINT AS seps_stem,
+                   SUM(CASE WHEN seniority_tier IN ('Executive (SES / Senior Level)', 'Senior (GS-14 / GS-15)') THEN cnt ELSE 0 END)::BIGINT AS seps_senior_band,
                    SUM(CASE WHEN ai_exposure_tier = 'High AI Exposure' THEN cnt ELSE 0 END)::BIGINT AS seps_high_ai
             FROM separations GROUP BY 1,2,3,4
         )
@@ -348,8 +348,8 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
                 SUM(cnt)::BIGINT AS headcount,
                 SUM(CASE WHEN supervisory_tier = 'Manager / Supervisor' THEN cnt ELSE 0 END)::BIGINT AS managers_hc,
                 SUM(CASE WHEN supervisory_tier = 'Individual Contributor' THEN cnt ELSE 0 END)::BIGINT AS ics_hc,
-                SUM(CASE WHEN seniority_tier = 'Senior (GS-14/15 & SES)' THEN cnt ELSE 0 END)::BIGINT AS senior_band_hc,
-                SUM(CASE WHEN stem_occupation_type LIKE 'STEM%' THEN cnt ELSE 0 END)::BIGINT AS stem_hc,
+                SUM(CASE WHEN seniority_tier IN ('Executive (SES / Senior Level)', 'Senior (GS-14 / GS-15)') THEN cnt ELSE 0 END)::BIGINT AS senior_band_hc,
+                SUM(CASE WHEN stem_occupation_type NOT IN ('ALL OTHER OCCUPATIONS', 'UNSPECIFIED') THEN cnt ELSE 0 END)::BIGINT AS stem_hc,
                 SUM(CASE WHEN retirement_risk THEN cnt ELSE 0 END)::BIGINT AS retirement_risk_hc,
                 SUM(CASE WHEN appointment_stability = 'Permanent' THEN cnt ELSE 0 END)::BIGINT AS permanent_hc,
                 SUM(CASE WHEN annual_pay IS NOT NULL THEN cnt ELSE 0 END)::BIGINT AS pay_reported_hc,
@@ -364,7 +364,7 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
         h AS (
             SELECT period, department_code, agency_code, sub_agency_code, major_function,
                    SUM(cnt)::BIGINT AS hires_total,
-                   SUM(CASE WHEN pathways_group = 'Pathways' THEN cnt ELSE 0 END)::BIGINT AS hires_pathways
+                   SUM(CASE WHEN pathways_group IS NOT NULL THEN cnt ELSE 0 END)::BIGINT AS hires_pathways
             FROM accessions GROUP BY 1,2,3,4,5
         ),
         s AS (
@@ -398,14 +398,42 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
     for dim in MONTHLY_CUT_DIMENSIONS:
         col = dim.column
         cut_unions.append(f"""
-            SELECT period, department_code, agency_code, sub_agency_code,
-                   '{dim.id}' AS cut_type, CAST({col} AS VARCHAR) AS cut_value,
-                   SUM(cnt)::BIGINT AS headcount,
-                   SUM(CASE WHEN annual_pay IS NOT NULL THEN cnt ELSE 0 END)::BIGINT AS pay_reported_hc,
-                   SUM(COALESCE(annual_pay, 0)::DOUBLE * cnt) AS pay_sum,
-                   0::BIGINT AS hires_total, 0::BIGINT AS seps_total,
-                   0::BIGINT AS seps_core_vol_quit, 0::BIGINT AS seps_drp
-            FROM _emp_all GROUP BY 1,2,3,4,6
+            SELECT
+                COALESCE(e.period, h.period, s.period) AS period,
+                COALESCE(e.department_code, h.department_code, s.department_code) AS department_code,
+                COALESCE(e.agency_code, h.agency_code, s.agency_code) AS agency_code,
+                COALESCE(e.sub_agency_code, h.sub_agency_code, s.sub_agency_code) AS sub_agency_code,
+                '{dim.id}' AS cut_type,
+                COALESCE(e.cut_value, h.cut_value, s.cut_value) AS cut_value,
+                COALESCE(e.headcount, 0)::BIGINT AS headcount,
+                COALESCE(e.pay_reported_hc, 0)::BIGINT AS pay_reported_hc,
+                COALESCE(e.pay_sum, 0.0)::DOUBLE AS pay_sum,
+                COALESCE(h.hires_total, 0)::BIGINT AS hires_total,
+                COALESCE(s.seps_total, 0)::BIGINT AS seps_total,
+                COALESCE(s.seps_core_vol_quit, 0)::BIGINT AS seps_core_vol_quit,
+                COALESCE(s.seps_drp, 0)::BIGINT AS seps_drp
+            FROM (
+                SELECT period, department_code, agency_code, sub_agency_code,
+                       CAST({col} AS VARCHAR) AS cut_value,
+                       SUM(cnt)::BIGINT AS headcount,
+                       SUM(CASE WHEN annual_pay IS NOT NULL THEN cnt ELSE 0 END)::BIGINT AS pay_reported_hc,
+                       SUM(COALESCE(annual_pay, 0)::DOUBLE * cnt) AS pay_sum
+                FROM _emp_all GROUP BY 1,2,3,4,5
+            ) e
+            FULL OUTER JOIN (
+                SELECT period, department_code, agency_code, sub_agency_code,
+                       CAST({col} AS VARCHAR) AS cut_value,
+                       SUM(cnt)::BIGINT AS hires_total
+                FROM accessions GROUP BY 1,2,3,4,5
+            ) h USING (period, department_code, agency_code, sub_agency_code, cut_value)
+            FULL OUTER JOIN (
+                SELECT period, department_code, agency_code, sub_agency_code,
+                       CAST({col} AS VARCHAR) AS cut_value,
+                       SUM(cnt)::BIGINT AS seps_total,
+                       SUM(CASE WHEN separation_bucket = 'Core Voluntary Quit' THEN cnt ELSE 0 END)::BIGINT AS seps_core_vol_quit,
+                       SUM(CASE WHEN drp_indicator = 'Y' THEN cnt ELSE 0 END)::BIGINT AS seps_drp
+                FROM separations GROUP BY 1,2,3,4,5
+            ) s USING (period, department_code, agency_code, sub_agency_code, cut_value)
         """)
     con.execute("CREATE TABLE cube_monthly_cuts AS " + " UNION ALL ".join(cut_unions))
 
@@ -424,7 +452,7 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
             SUM(service_years * cnt) AS tenure_sum, SUM(cnt)::BIGINT AS tenure_n,
             SUM(observed_ai_exposure * cnt) AS ai_exposure_sum, SUM(cnt)::BIGINT AS ai_exposure_n,
             SUM(job_zone * cnt) AS job_zone_sum, SUM(cnt)::BIGINT AS job_zone_n
-        FROM employment_latest
+        FROM (SELECT * FROM employment_start UNION ALL SELECT * FROM employment_latest)
         GROUP BY 1,2,4,6,8,9,10,11,12,13,14,15,16,17,18
     """)
 
@@ -522,7 +550,97 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
             ))
     con.executemany(f"INSERT INTO fevs_history_department VALUES ({','.join(['?'] * 20)})", hist_rows)
 
-    # 6. Whitelisted Views + Build Provenance
+    # 6. Proof ledger tables (so proof/gate.py's live double-count checks run for real in CI)
+    from ..proof import stamp
+    from ..proof.count import shorten
+    from ..proof.tables import Report
+
+    con.execute("CREATE SCHEMA IF NOT EXISTS proof")
+    con.execute("""
+        CREATE TABLE proof.staff AS
+        SELECT
+            period AS p, department_code AS d, agency_code AS a, sub_agency_code AS o,
+            major_function AS work, occupational_series_code AS s,
+            seniority_tier AS band, supervisory_tier AS role, tenure_band AS service,
+            stem_occupation_type AS stem, education_level_bracket AS degree, age_bracket AS age,
+            work_schedule_group AS hours, appointment_stability AS lasting,
+            occupational_category AS category, duty_state AS state, locality_pay_area AS place,
+            bargaining_unit_status AS member, SUM(cnt)::INT AS n
+        FROM _emp_all
+        GROUP BY ALL ORDER BY p, d, o
+    """)
+    con.execute("""
+        CREATE TABLE proof.gone AS
+        SELECT
+            period AS p, department_code AS d, agency_code AS a, sub_agency_code AS o,
+            major_function AS work, occupational_series_code AS s,
+            seniority_tier AS band, supervisory_tier AS role, tenure_band AS service,
+            stem_occupation_type AS stem, education_level_bracket AS degree, age_bracket AS age,
+            work_schedule_group AS hours, appointment_stability AS lasting,
+            occupational_category AS category, duty_state AS state, locality_pay_area AS place,
+            CASE separation_category_code
+                WHEN 'SC' THEN 'quit'
+                WHEN 'SD' THEN 'retired'
+                WHEN 'SE' THEN 'retired'
+                WHEN 'SG' THEN 'retired'
+                WHEN 'SH' THEN 'laid off'
+                WHEN 'SJ' THEN 'let go'
+                WHEN 'SA' THEN 'transferred'
+                WHEN 'SB' THEN 'transferred'
+                ELSE 'other'
+            END AS how,
+            separation_category_code AS code,
+            (drp_indicator = 'Y') AS deferred,
+            SUM(cnt)::INT AS n
+        FROM separations
+        GROUP BY ALL ORDER BY p, d, o
+    """)
+    con.execute("""
+        CREATE TABLE proof.joined AS
+        SELECT
+            period AS p, department_code AS d, agency_code AS a, sub_agency_code AS o,
+            major_function AS work, occupational_series_code AS s,
+            seniority_tier AS band, supervisory_tier AS role, tenure_band AS service,
+            stem_occupation_type AS stem, education_level_bracket AS degree, age_bracket AS age,
+            work_schedule_group AS hours, appointment_stability AS lasting,
+            occupational_category AS category, duty_state AS state, locality_pay_area AS place,
+            CASE accession_category_code
+                WHEN 'AC' THEN 'competitive'
+                WHEN 'AD' THEN 'excepted'
+                WHEN 'AE' THEN 'executive'
+                WHEN 'AA' THEN 'transferred'
+                WHEN 'AB' THEN 'transferred'
+                ELSE 'other'
+            END AS how,
+            accession_category_code AS code,
+            (pathways_group IS NOT NULL) AS pathways,
+            pathways_group AS program,
+            SUM(cnt)::INT AS n
+        FROM accessions
+        GROUP BY ALL ORDER BY p, d, o
+    """)
+    con.execute("""
+        CREATE TABLE proof.names AS
+        SELECT sub_agency_code AS o, any_value(department_code) AS d, any_value(agency_code) AS a,
+               arg_max(sub_agency, period) AS o_name, arg_max(department, period) AS d_name, arg_max(agency, period) AS a_name
+        FROM _emp_all GROUP BY sub_agency_code
+    """)
+    con.execute("""
+        CREATE TABLE proof.labels AS
+        SELECT DISTINCT kind, code, name FROM (
+            SELECT unnest(['d', 'a', 'o']) AS kind,
+                   unnest([department_code, agency_code, sub_agency_code]) AS code,
+                   unnest([department, agency, sub_agency]) AS name
+            FROM (SELECT DISTINCT department_code, agency_code, sub_agency_code, department, agency, sub_agency FROM _emp_all)
+        )
+    """)
+    con.execute("""
+        CREATE TABLE proof.jobs AS
+        SELECT DISTINCT occupational_series_code AS s, occupational_series AS name FROM _emp_all
+    """)
+    shorten(con)
+
+    # 7. Whitelisted Views + Build Provenance
     con.execute("DROP TABLE _emp_all")
     con.execute("CREATE VIEW v_emp_latest AS SELECT * FROM employment_latest")
     con.execute("CREATE VIEW v_emp_start AS SELECT * FROM employment_start")
@@ -567,6 +685,17 @@ def build_synthetic_analytics_db(out_path: Path) -> Path:
             9000,
             len(_SERIES),
         ],
+    )
+    stamp.seal(
+        con,
+        Report(
+            cells=1,
+            faults=[],
+            seconds=0.0,
+            uncovered=[],
+            files=[],
+            made_up=True,
+        ),
     )
     con.close()
     tmp_path.replace(out_path)

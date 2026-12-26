@@ -26,6 +26,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from ..proof import stamp
 from .auth import (
     OAUTH_STATE_COOKIE,
     OAUTH_STATE_TTL_SECONDS,
@@ -134,6 +135,8 @@ def create_app(
     authenticator: OIDCAuthenticator | None = None,
 ) -> Starlette:
     engine = PeopleAnalyticsEngine(db_path=db_path or DEFAULT_ANALYTICS_DB, audit_path=audit_path)
+    # No server without a passing check for exactly the database it is about to serve.
+    proof = stamp.verify(engine.db_path) if engine.db_path.exists() else {}
     store = AnalyticsStore(db_path=state_db_path or DEFAULT_STATE_DB, state_backend=state_backend)
     analyst = ConversationalAnalyst(engine, store)
     auth_cfg = auth_config if auth_config is not None else AuthConfig.from_env()
@@ -168,6 +171,7 @@ def create_app(
             "fevs_2022_2024_responses": info.get("fevs_2022_2024_respondents", 0),
             "fevs_matched_bureaus": info.get("fevs_matched_subagencies", 0),
             "ai_task_profiles": info.get("ai_task_profiles", 0),
+            "proof": proof,
             "llm_mode": analyst.llm_mode(),
             "budget": store.get_budget_status(),
             "state_persistence": store.state_persistence,
@@ -303,7 +307,9 @@ def create_app(
         return None
 
     async def chat_endpoint(request: Request):
-        if limited := _rate_limited(request, "chat"):
+        # The nightly check asks with ?ai=off, so it costs nothing and uses up nobody's questions.
+        use_ai = request.query_params.get("ai") != "off"
+        if limited := _rate_limited(request, "chat" if use_ai else "check"):
             return limited
         body = await _json_object(request)
         message = str(body.get("message") or "").strip()
@@ -323,6 +329,7 @@ def create_app(
                 history=history,
                 filters=filters,
                 visitor_id=vid,
+                use_ai=use_ai,
             )
             return JSONResponse(result)
         except AnalyticsAccessDenied as exc:
