@@ -205,6 +205,32 @@ class PeopleAnalyticsEngine:
             row = cur.fetchone()
             return dict(zip(cols, row)) if row else {}
 
+    def list_departments(self) -> list[dict[str, Any]]:
+        """Return all active departments in the database ordered by latest headcount DESC."""
+        from .entities import _short_name
+        from .semantic import DEPARTMENTS_META
+
+        with self._connect() as con:
+            rows = con.execute("""
+                SELECT department_code, MAX(department) AS name, SUM(headcount)::BIGINT AS hc
+                FROM cube_monthly_org
+                WHERE period = (SELECT MAX(period) FROM cube_monthly_org)
+                GROUP BY department_code
+                HAVING SUM(headcount) > 0
+                ORDER BY hc DESC, department_code ASC
+            """).fetchall()
+        out: list[dict[str, Any]] = []
+        for code, raw_name, hc in rows:
+            meta = DEPARTMENTS_META.get(code, {})
+            out.append({
+                "code": code,
+                "name": meta.get("name") or _short_name(raw_name or code),
+                "short_name": meta.get("short_name") or _short_name(raw_name or code),
+                "pay_coverage": meta.get("pay_coverage", "public"),
+                "headcount": int(hc or 0),
+            })
+        return out
+
     def resolve_org_filters(
         self,
         role: AnalyticsRole,
@@ -390,7 +416,7 @@ class PeopleAnalyticsEngine:
                 ROUND(100.0 * involuntary_rif / NULLIF((hc_start + headcount) / 2.0, 0), 2) AS involuntary_rif_pct,
                 ROUND(hires::DOUBLE / NULLIF(separations, 0), 2) AS backfill_ratio
             FROM agg
-            WHERE headcount > 0 OR hc_start > 0
+            WHERE headcount > 0 OR hc_start > 0 OR hires > 0 OR separations > 0
         """
 
         # Build exact bound parameter list
@@ -485,30 +511,34 @@ class PeopleAnalyticsEngine:
                 r["avg_annual_pay"] = REDACTED
             pay_redacted = True
 
+        # Sum true scope grand totals BEFORE row-level disclosure controls so tiny (<5) boards
+        # are never silently dropped from government-wide totals (complementary suppression inside
+        # apply_disclosure_controls prevents back-solving any suppressed row from the grand total).
+        tot_seps = sum(int(r.get("separations") or 0) for r in rows)
+        tot_drp = sum(int(r.get("drp_exits") or 0) for r in rows)
+        tot_quits = sum(int(r.get("core_vol_quits") or 0) for r in rows)
+        tot_ret = sum(int(r.get("core_retirements") or 0) for r in rows)
+        tot_rif = sum(int(r.get("involuntary_rif") or 0) for r in rows)
+        tot_hc = sum(int(r.get("headcount") or 0) for r in rows)
+        tot_start = sum(int(r.get("hc_start") or 0) for r in rows)
+        tot_rif_sh = sum(int(r.get("reductions_in_force") or 0) for r in rows)
+        tot_hires = sum(int(r.get("hires") or 0) for r in rows)
+        reconciled = _reconcile_rows(rows, base_p, dyn_e, depts, by_bureau=bool(sub_agency_codes) or role.scope_level != "enterprise")
         suppressed, _ = apply_disclosure_controls(rows, role, count_key="headcount")
-        visible = [r for r in rows if not r.get("suppressed")]
-        tot_seps = sum(int(r.get("separations") or 0) for r in visible)
-        tot_drp = sum(int(r.get("drp_exits") or 0) for r in visible)
-        tot_quits = sum(int(r.get("core_vol_quits") or 0) for r in visible)
-        tot_ret = sum(int(r.get("core_retirements") or 0) for r in visible)
-        tot_rif = sum(int(r.get("involuntary_rif") or 0) for r in visible)
-        tot_hc = sum(int(r.get("headcount") or 0) for r in visible)
-        tot_start = sum(int(r.get("hc_start") or 0) for r in visible)
         totals = {
-            "total_headcount": tot_hc,
-            "total_start_headcount": tot_start,
-            "total_net_change": tot_hc - tot_start,
-            "total_net_change_pct": round(100.0 * (tot_hc - tot_start) / tot_start, 1) if tot_start else 0.0,
+            "total_headcount": suppress_scalar(tot_hc),
+            "total_start_headcount": suppress_scalar(tot_start),
+            "total_net_change": (tot_hc - tot_start) if (suppress_scalar(tot_hc) is not None and suppress_scalar(tot_start) is not None) else None,
+            "total_net_change_pct": round(100.0 * (tot_hc - tot_start) / tot_start, 1) if (tot_start and suppress_scalar(tot_hc) is not None and suppress_scalar(tot_start) is not None) else 0.0,
             "total_seps": tot_seps,
             "total_drp_exits": tot_drp,
             "total_core_vol_quits": tot_quits,
             "total_core_retirements": tot_ret,
             "total_involuntary_rif": tot_rif,
-            "total_reductions_in_force": sum(int(r.get("reductions_in_force") or 0) for r in visible),
+            "total_reductions_in_force": tot_rif_sh,
             "total_other_seps": max(0, tot_seps - tot_drp - tot_quits - tot_ret - tot_rif),
-            "total_hires": sum(int(r.get("hires") or 0) for r in visible),
+            "total_hires": tot_hires,
         }
-        reconciled = _reconcile_rows(rows, base_p, dyn_e, depts, by_bureau=bool(sub_agency_codes) or role.scope_level != "enterprise")
         totals.update(reconciled)
         _add_flow_columns(rows)
         moves = _bureau_moves(rows[:int(limit)], base_p) if group_by == "sub_agency" else {}

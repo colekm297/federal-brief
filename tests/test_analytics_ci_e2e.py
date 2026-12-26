@@ -267,3 +267,24 @@ def test_ci_zero_naive_substring_in_low_checks_and_trap_regressions(client: Test
     assert not r_sat.json()["access_denied"]
     assert "survey" in r_sat.json()["answer_markdown"].lower() or "engagement" in r_sat.json()["answer_markdown"].lower()
 
+
+def test_ci_executive_report_and_rbac_redaction(client: TestClient) -> None:
+    """POST /api/report returns governed KPIs, insights, and pinnable charts honoring RBAC."""
+    r_ent = client.post("/api/report", json={"role_id": "enterprise_analyst", "window": "13m", "filters": {}})
+    assert r_ent.status_code == 200
+    d_ent = r_ent.json()
+    assert d_ent["pay_redacted"] is False
+    assert len(d_ent["kpis"]) >= 4
+    assert len(d_ent["insights"]) >= 2
+    assert len(d_ent["visuals"]) >= 3
+    assert all(v.get("query_spec") for v in d_ent["visuals"])
+
+    # NOAA manager must have pay redacted and zero pay/payroll charts
+    r_noaa = client.post("/api/report", json={"role_id": "noaa_manager", "window": "3m", "filters": {}})
+    assert r_noaa.status_code == 200
+    d_noaa = r_noaa.json()
+    assert d_noaa["pay_redacted"] is True
+    assert any(k["value"] == "Redacted" for k in d_noaa["kpis"])
+    assert all("pay" not in (v.get("title") or "").lower() for v in d_noaa["visuals"])
+
+

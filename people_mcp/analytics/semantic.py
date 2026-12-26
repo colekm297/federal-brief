@@ -163,7 +163,7 @@ METRIC_CATALOG: list[dict[str, Any]] = [
                 "id": "involuntary_rif_rate",
                 "name": "Involuntary & RIF Separation Rate",
                 "source": "OPM Separations & Employment",
-                "definition": "Terminations, expired appointments and Reductions in Force (layoffs) divided by average headcount. Layoffs are a small part: 380 of 16,051 across the eight agencies here from September 2025 to September 2026.",
+                "definition": "Terminations, expired appointments and Reductions in Force (layoffs) divided by average headcount. Actual RIF layoffs are a small fraction of total involuntary separations.",
                 "denominator": "Average of the window's opening and closing headcount (driver models use the monthly average)",
                 "caveats": [],
             },

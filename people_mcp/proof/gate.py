@@ -570,7 +570,9 @@ class Gate:
         """Ten months next to twelve, or a group whose code OPM changed partway through, always said out loud."""
         spans = {(c.verdict.spec.first, c.verdict.spec.last) for c in w.calls if c.verdict and c.verdict.spec and c.verdict.spec.by != "month" and ("sql" not in c.tool or c.verdict.kinds)}
         if any(c.verdict and c.verdict.spec and not c.verdict.spec.agencies and not c.verdict.spec.bureaus for c in w.calls):
-            prose = _SEVEN.sub(f"{len(AGENCIES)} agencies", prose)  # the AI counts departments and forgets NASA is in the numbers
+            n_agencies = len(self.counter.labels().get("home", {}))
+            if n_agencies <= 12:
+                prose = _SEVEN.sub(f"{n_agencies or len(AGENCIES)} agencies", prose)
         for m in _OUT_OF.finditer(prose.replace("*", "")):  # "24.1% left, 4,189 out of 17,613" doesn't divide, because the rate is over average staff
             n, of = (int(m[k].replace(",", "")) for k in ("n", "of"))
             rates = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)%", prose.replace("*", "")[max(0, m.start() - 160):m.end() + 60])]

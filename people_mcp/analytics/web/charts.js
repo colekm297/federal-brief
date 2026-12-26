@@ -454,7 +454,9 @@ export function renderChart(container, spec, tooltipEl, { animate = true } = {})
   };
   draw(wrap.clientWidth || 680);
   lastW = wrap.clientWidth;
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(wrap);
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => requestAnimationFrame(measure)).observe(wrap);
+  }
 }
 
 function newSvg(spec, W, H) {

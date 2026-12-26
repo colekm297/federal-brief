@@ -58,7 +58,7 @@ def band_of(plan: str | None, grade: str | None) -> str:
     return "Specialized / Banded Pay Plan"
 
 
-STATUS = {"2": "boss", "4": "boss", "5": "boss", "6": "lead", "7": "lead", "8": "staff", "*": "staff"}
+STATUS = {"2": "boss", "4": "boss", "5": "boss", "6": "lead", "7": "lead", "8": "staff", "*": "staff", "": "staff"}
 
 
 def role_of(plan: str | None, status: str | None) -> str | None:

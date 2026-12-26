@@ -113,10 +113,11 @@ def _days(month: str) -> str:
     return f"date_diff('day', try_cast(began AS DATE), (strptime({month} || '01', '%Y%m%d') + INTERVAL 1 MONTH - INTERVAL 1 DAY)::DATE)"
 
 
-def build(con: duckdb.DuckDBPyConnection, raw: Path, agencies: Iterable[str] = codes.AGENCIES) -> list[dict[str, Any]]:
+def build(con: duckdb.DuckDBPyConnection, raw: Path, agencies: Iterable[str] | None = None) -> list[dict[str, Any]]:
     """Read the raw files into proof.staff, proof.gone and proof.joined. Returns what was read."""
     listing = intake(con, raw, seen_before(raw))
-    chosen, where = files(raw), "department_code IN (" + ", ".join(f"'{a}'" for a in agencies) + ")"
+    chosen = files(raw)
+    where = "department_code IN (" + ", ".join(f"'{a}'" for a in agencies) + ")" if agencies else "true"
     con.execute("DROP SCHEMA IF EXISTS proof CASCADE; CREATE SCHEMA proof")
     parts = {k: [str(p) for p in chosen[k].values()] for k in KINDS}
     con.execute(f"CREATE OR REPLACE TEMP VIEW r_staff AS SELECT snapshot_yyyymm AS p, {_SHARED}, bargaining_unit_status AS member FROM read_parquet({parts['employment']}, union_by_name=true) WHERE {where}")

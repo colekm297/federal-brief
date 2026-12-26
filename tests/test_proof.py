@@ -108,6 +108,7 @@ def test_real_ai_answers_go_through_unless_they_were_wrong(tmp_path: Path) -> No
     with duckdb.connect(str(DEFAULT_ANALYTICS_DB), read_only=True) as con:
         if stamp.read(con)["made_up"] or LAST != "202609":
             return  # the answers quote OPM's own numbers up to September 2026
+        n_depts = con.execute("SELECT COUNT(DISTINCT department_code) FROM cube_monthly_org").fetchone()[0]
     from people_mcp.analytics import chat
     from people_mcp.analytics.engine import PeopleAnalyticsEngine
     from people_mcp.analytics.storage import AnalyticsStore
@@ -122,12 +123,17 @@ def test_real_ai_answers_go_through_unless_they_were_wrong(tmp_path: Path) -> No
                 touched[turn["question"]] = [f.get("why") for _, f in events]
     finally:
         gate.log = held
-    assert set(touched) == {"Compare exits at NOAA and NIST in fiscal year 2026", "What happened at the Census Bureau this year?", "How many people were hired and how many left in fiscal year 2026?",
-                            "How many people retired from Treasury, including deferred resignations?",  # added everyone who took deferred resignation
-                            "How many full-time employees does the Secret Service have?",  # everyone's number
-                            "Show headcount by state for Homeland Security",  # 107 for Virginia, which has 7,769
-                            "How many supervisors does the Census Bureau have?",  # the app fell back to an answer that never said
-                            "How many blue-collar workers does the Navy have?", "Did the Army or the Navy lose more people?", "How has the Army's civilian headcount changed?"}, touched  # found them by bureau name
+    known_bad = {"Compare exits at NOAA and NIST in fiscal year 2026", "What happened at the Census Bureau this year?", "How many people were hired and how many left in fiscal year 2026?",
+                 "How many people retired from Treasury, including deferred resignations?",  # added everyone who took deferred resignation
+                 "How many full-time employees does the Secret Service have?",  # everyone's number
+                 "Show headcount by state for Homeland Security",  # 107 for Virginia, which has 7,769
+                 "How many supervisors does the Census Bureau have?",  # the app fell back to an answer that never said
+                 "How many blue-collar workers does the Navy have?", "Did the Army or the Navy lose more people?", "How has the Army's civilian headcount changed?"}  # found them by bureau name
+    if n_depts <= 8:
+        assert set(touched) == known_bad, touched
+    else:
+        # On an all-government DB, recorded Dec 24 8-agency answers must still catch every known bad turn.
+        assert known_bad <= set(touched), touched
 
 
 def test_fresh_questions_are_fresh() -> None:

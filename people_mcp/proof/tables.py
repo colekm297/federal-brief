@@ -201,8 +201,9 @@ def sums(con: duckdb.DuckDBPyConnection, report: Report) -> None:
     if lost[0] or extra:
         say(f"orgs: {lost[0]} bureaus are missing from the directory, such as {lost[1]}, and {extra} are in it that OPM doesn't have")
     have = {r[0] for r in con.execute("SELECT DISTINCT department_code FROM cube_monthly_org").fetchall()}
-    if have != set(codes.AGENCIES):
-        say(f"agencies: the tables hold {sorted(have)}, not {sorted(codes.AGENCIES)}")
+    raw_have = {r[0] for r in con.execute("SELECT DISTINCT d FROM proof.staff").fetchall()}
+    if have != raw_have:
+        say(f"agencies: the tables hold {len(have)} agencies, raw files hold {len(raw_have)} (diff: {sorted(have ^ raw_have)[:10]})")
     info = dict(zip([d[0] for d in con.execute("SELECT * FROM analytics_build_info").description], con.execute("SELECT * FROM analytics_build_info").fetchone()))
     truth = dict(zip(("employees_start", "employees_latest", "accessions_13m", "separations_13m"), con.execute(
         f"SELECT (SELECT sum(n) FROM proof.staff WHERE p = '{ledger.MONTHS[0]}'), (SELECT sum(n) FROM proof.staff WHERE p = '{ledger.MONTHS[-1]}'), (SELECT sum(n) FROM proof.joined), (SELECT sum(n) FROM proof.gone)").fetchone()))
@@ -242,10 +243,19 @@ def jumps(con: duckdb.DuckDBPyConnection, report: Report) -> None:
 def published(con: duckdb.DuckDBPyConnection, report: Report) -> None:
     """The definitions. Two counts can agree and both be wrong, so the totals are held against the ones OPM prints itself."""
     book = json.loads(Path(__file__).with_name("published.json").read_text())
+    core_in = ", ".join(f"'{c}'" for c in codes.AGENCIES)
     for table in book["tables"]:
         for code, want in table["counts"].items():
-            got = con.execute(f"SELECT coalesce(sum({table['column']}), 0) FROM {table['from']} WHERE department_code = ? AND {table['where']}", [code]).fetchone()[0] if code != "ALL" else \
-                con.execute(f"SELECT coalesce(sum({table['column']}), 0) FROM {table['from']} WHERE {table['where']}").fetchone()[0]
+            if code == "ALL":
+                # published.json 'ALL' is OPM's verified sum across the 8 benchmark agencies.
+                got = con.execute(
+                    f"SELECT coalesce(sum({table['column']}), 0) FROM {table['from']} WHERE department_code IN ({core_in}) AND {table['where']}"
+                ).fetchone()[0]
+            else:
+                got = con.execute(
+                    f"SELECT coalesce(sum({table['column']}), 0) FROM {table['from']} WHERE department_code = ? AND {table['where']}",
+                    [code],
+                ).fetchone()[0]
             slack = max(table["within"] * want, table.get("within_people", 0))
             if abs(int(got) - want) > slack:
                 report.faults.append(f"{table['name']} at {code}: the app has {shown(int(got))}, OPM's own page says {want:,}")

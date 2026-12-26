@@ -488,7 +488,7 @@ def _build_fevs_tables(con: duckdb.DuckDBPyConnection, ext: dict[str, Path | Non
     return n_2024, total_all_years
 
 
-def build(departments: tuple[str, ...] | None = DEFAULT_DEPARTMENTS, offline: bool = True, db_path: Path = DEFAULT_ANALYTICS_DB) -> None:
+def build(departments: tuple[str, ...] | None = None, offline: bool = True, db_path: Path = DEFAULT_ANALYTICS_DB) -> None:
     ext = _ensure_external_files(offline=offline)
 
     def _find_parquets(kind: str, months: list[str]) -> list[Path]:
@@ -1330,7 +1330,7 @@ def build(departments: tuple[str, ...] | None = DEFAULT_DEPARTMENTS, offline: bo
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build Conversational People Analytics DuckDB")
-    ap.add_argument("--departments", default=",".join(DEFAULT_DEPARTMENTS))
+    ap.add_argument("--departments", default="ALL")
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--db", type=Path, default=DEFAULT_ANALYTICS_DB)
     args = ap.parse_args(argv)

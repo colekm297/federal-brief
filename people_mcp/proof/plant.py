@@ -57,7 +57,7 @@ TABLES = [
     TablePlant("people missing from the newest month", "DELETE FROM employment_latest WHERE rowid IN (SELECT rowid FROM employment_latest WHERE department_code = 'NN' LIMIT 12)"),
     TablePlant("staff per manager upside down", "UPDATE cube_monthly_org SET span_of_control = round(managers_hc::DOUBLE / nullif(ics_hc, 0), 2) WHERE managers_hc > 0"),
     TablePlant("the build's own totals out of date", "UPDATE analytics_build_info SET employees_latest = 1180033"),
-    TablePlant("an agency the app doesn't cover slipped in", "INSERT INTO cube_monthly_org SELECT * REPLACE ('VA' AS department_code) FROM cube_monthly_org WHERE sub_agency_code = 'CM57' AND period = '202609'"),
+    TablePlant("an agency the app doesn't cover slipped in", "INSERT INTO cube_monthly_org SELECT * REPLACE ('ZZ' AS department_code) FROM cube_monthly_org WHERE sub_agency_code = 'CM57' AND period = '202609'"),
     # Columns nothing pre-counted uses. Only the AI's own SQL reads them, so only a check on the column itself can see these.
     TablePlant("other pay systems filed as General Schedule", "UPDATE employment_latest SET pay_plan_code = 'GS' WHERE pay_plan_code IN ('GL', 'GG', 'GP')", "copied"),
     TablePlant("early retirements filed as ordinary ones", "UPDATE separations SET separation_category_code = 'SD' WHERE separation_category_code IN ('SE', 'SG')", "copied"),
@@ -366,7 +366,7 @@ APP = [
     AppPlant("'which had the most' answered without naming one", "Which department had the most hires?", "came to", model=[_call(SUMMARY, group_by="department", window="13m", sort_by="hires"), {"text": "Hires across all eight agencies came to **[ALL hires]** from September 2025 to September 2026."}]),
     AppPlant("one state's number given to another", "How many people work in each state?", "Texas has **[STATE California]**", model=[_call(SUMMARY, group_by="state", window="13m"), {"text": "Texas has **[STATE California]** people in September 2026."}]),
     # The next seven came from a second AI told to read these checks and get something past them. All of them once did.
-    AppPlant("the most, read off the short list instead of everyone", "How many people were laid off across bureaus?", "had the most, **0**", _edit(SUMMARY, lambda r: r.get("highest", {}).get("reductions_in_force", {}).update(name=r["rows"][0]["name"], value=r["rows"][0]["reductions_in_force"]) if r.get("highest") else None)),
+    AppPlant("the most, read off the short list instead of everyone", "How many people were laid off across bureaus?", "had the most, **0**", _edit(SUMMARY, lambda r: r.get("highest", {}).get("reductions_in_force", {}).update(name=r["rows"][-1]["name"], value=r["rows"][-1]["reductions_in_force"]) if r.get("highest") and r.get("rows") else None)),
     AppPlant("a drop taken as a share of where it ended", "How did Agriculture's headcount change?", "[AG over_the_end]%", model=[_call(SUMMARY, group_by="department", window="13m", departments=["AG"]), {"text": "Agriculture went from **[AG hc_start]** people in August 2025 to **[AG headcount]** in September 2026, down **[AG net_change]** ([AG over_the_end]%)."}]),
     AppPlant("'since September' started in October", "How many people left Treasury since September 2025?", "", _args(SUMMARY, lambda k: k.update(window="202510-202609"))),
     AppPlant("two rates swapped in the words", "Compare quits and deferred resignations at Treasury", "[TR core_vol_attrition_pct]% deferred resignation", model=[_call(SUMMARY, group_by="department", window="13m", departments=["TR"]), {"text": "Treasury had a **[TR core_vol_attrition_pct]% deferred resignation** rate and a **[TR drp_takeup_pct]% voluntary quit** rate."}]),
@@ -468,8 +468,19 @@ def fill(text: str, counter: Any) -> str:
 def run_sound(analyst: Any, chat: Any) -> list[tuple[str, bool, str]]:
     """Right answers the AI could write. Each has to reach the reader word for word."""
     out, cls = [], chat.ConversationalAnalyst
+    all_depts = sorted(r[0] for r in analyst.gate.counter.con().execute("SELECT DISTINCT d FROM proof.staff").fetchall())
+    non_dod = [d for d in all_depts if d != "DOD"]
     for question, steps in SOUND:
-        said = [{"text": fill(s["text"], analyst.gate.counter)} if "text" in s else s for s in steps]
+        resolved = []
+        for s in steps:
+            if "text" in s:
+                resolved.append({"text": fill(s["text"], analyst.gate.counter)})
+            elif "functionCall" in s and s["functionCall"].get("args", {}).get("departments") == EVERYONE_ELSE:
+                fc = s["functionCall"]
+                resolved.append({"functionCall": {"name": fc["name"], "args": {**fc["args"], "departments": non_dod}}})
+            else:
+                resolved.append(s)
+        said = resolved
         with _patched(cls, "llm_mode", lambda self: "gemini"), _patched(cls, "_generate", _scripted(chat, said)), contextlib.redirect_stderr(io.StringIO()) as heard:
             got = analyst.answer(message=question)
         numbers = re.findall(r"\d[\d,.]*\d", said[-1]["text"].split(" from ")[0])

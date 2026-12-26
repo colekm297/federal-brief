@@ -40,6 +40,7 @@ from .auth import (
 from .chat import ConversationalAnalyst
 from .engine import DEFAULT_ANALYTICS_DB, PeopleAnalyticsEngine
 from .governance import ANALYTICS_ROLES, DEFAULT_ROLE_ID, AnalyticsAccessDenied, AnalyticsRole, get_role
+from .report import generate_executive_report
 from .semantic import get_catalog_payload
 from .storage import DEFAULT_STATE_DB, AnalyticsStore, dedupe_visuals
 
@@ -298,7 +299,14 @@ def create_app(
         })
 
     async def catalog(_request: Request):
-        return JSONResponse(get_catalog_payload())
+        payload = get_catalog_payload()
+        try:
+            live_depts = await run_in_threadpool(engine.list_departments)
+            if live_depts:
+                payload = {**payload, "departments": live_depts}
+        except Exception:
+            pass
+        return JSONResponse(payload)
 
     async def budget(_request: Request):
         return JSONResponse(store.get_budget_status())
@@ -592,6 +600,27 @@ def create_app(
         except Exception as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
+    async def report_endpoint(request: Request):
+        if limited := _rate_limited(request, "report"):
+            return limited
+        body = await _json_object(request)
+        role = _requested_role(body.get("role_id"))
+        window = str(body.get("window") or "13m").strip() or "13m"
+        filters = body.get("filters") if isinstance(body.get("filters"), dict) else {}
+        try:
+            payload = await run_in_threadpool(
+                generate_executive_report,
+                analyst,
+                role,
+                window=window,
+                filters=filters,
+            )
+            return JSONResponse(payload)
+        except AnalyticsAccessDenied as exc:
+            return JSONResponse({"error": str(exc), "access_denied": True}, status_code=403)
+        except Exception as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
     routes = [
         Route("/", index),
         Route("/privacy", privacy, methods=["GET"]),
@@ -604,6 +633,7 @@ def create_app(
         Route("/api/catalog", catalog),
         Route("/api/budget", budget),
         Route("/api/chat", chat_endpoint, methods=["POST"]),
+        Route("/api/report", report_endpoint, methods=["POST"]),
         Route("/api/visualize", visualize_endpoint, methods=["POST"]),
         Route("/api/export-csv", export_csv_endpoint, methods=["POST"]),
         Route("/api/sessions", list_sessions_endpoint, methods=["GET"]),

@@ -29,7 +29,30 @@ const els = {
   seg: $("seg"),
   tabBtns: Array.from(document.querySelectorAll(".tab-btn")),
   viewChat: $("view-chat"),
+  viewReport: $("view-report"),
   viewDashboard: $("view-dashboard"),
+  barWindowPick: $("bar-window-pick"),
+  barWindowSelect: $("bar-window-select"),
+  barWindowShort: $("bar-window-short"),
+  reportWindowPick: $("report-window-pick"),
+  reportWindowSelect: $("report-window-select"),
+  reportWindowShort: $("report-window-short"),
+  heroReportBtn: $("hero-report-btn"),
+  dashReportBtn: $("dash-report-btn"),
+  reportTitle: $("report-title"),
+  reportSubtitle: $("report-subtitle"),
+  reportStatus: $("report-status"),
+  reportPinAll: $("report-pin-all"),
+  reportPrint: $("report-print"),
+  reportRefresh: $("report-refresh"),
+  reportLoading: $("report-loading"),
+  reportError: $("report-error"),
+  reportKpis: $("report-kpis"),
+  reportInsightsWrap: $("report-insights-wrap"),
+  reportInsights: $("report-insights"),
+  reportChartsWrap: $("report-charts-wrap"),
+  reportCharts: $("report-charts"),
+  reportCaveats: $("report-caveats"),
   chatContext: $("chat-context"),
   ctxNewBtn: $("ctx-new-btn"),
   turnPager: $("turn-pager"),
@@ -1794,7 +1817,7 @@ function fillFilterSelects() {
     return m ? `All dates (${m[1].replace(/\s*[–—-]\s*/, " to ")})` : w.label;
   };
   els.fWindow.replaceChildren(...windows.map((w) => option(w.id, shortWindowLabel(w))));
-  [els.windowSelect, els.ctxWindowSelect].filter(Boolean).forEach((sel) => {
+  [els.barWindowSelect, els.reportWindowSelect, els.windowSelect, els.ctxWindowSelect].filter(Boolean).forEach((sel) => {
     sel.replaceChildren(...windows.map((w) => option(w.id, shortWindowLabel(w))));
   });
   els.fFunction.replaceChildren(option("", `All ${functions.length || ""} functions`.replace("  ", " ")), ...functions.map((f) => option(f, f)));
@@ -1814,7 +1837,7 @@ function paintDepartmentSelect() {
     state.filters.department = "";
   } else {
     els.fDepartment.replaceChildren(
-      option("", `All ${depts.length || 8} agencies`),
+      option("", `All ${depts.length || 123} agencies`),
       ...depts.map((d) => option(d.code, d.short_name || d.name || d.code)),
     );
     els.fDepartment.disabled = false;
@@ -1854,6 +1877,8 @@ function paintFilters() {
   const shortWin = windowShortLabel(state.filters.window);
   const winSet = filterIsSet("window");
   [
+    [els.barWindowSelect, els.barWindowShort, els.barWindowPick],
+    [els.reportWindowSelect, els.reportWindowShort, els.reportWindowPick],
     [els.windowSelect, els.windowShort, els.windowPick],
     [els.ctxWindowSelect, els.ctxWindowShort, els.ctxWindowPick],
   ].forEach(([sel, lbl, pick]) => {
@@ -2123,7 +2148,122 @@ function placeSeg() {
 }
 
 // Where the reader was on each tab, so a look at the other tab does not lose the place (R8).
-const tabPlace = { chat: 0, dashboard: 0 };
+const tabPlace = { chat: 0, report: 0, dashboard: 0 };
+let reportToken = 0;
+let lastReportPayload = null;
+
+async function loadAndRenderReport() {
+  if (!els.viewReport) return;
+  const tok = ++reportToken;
+  els.reportLoading.hidden = false;
+  els.reportError.hidden = true;
+  els.reportStatus.hidden = true;
+  els.reportPinAll.disabled = true;
+  try {
+    const res = await fetch("api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        role_id: state.roleId,
+        window: state.filters.window,
+        filters: requestFilters(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+    if (tok !== reportToken) return;
+    lastReportPayload = data;
+    els.reportTitle.textContent = data.title || "Executive Brief";
+    els.reportSubtitle.textContent = data.subtitle || "";
+    els.reportKpis.replaceChildren();
+    (data.kpis || []).forEach((k) => {
+      const card = document.createElement("div");
+      card.className = `kpi-card${k.tone === "down" ? " is-down" : k.tone === "muted" ? " is-muted" : ""}`;
+      card.innerHTML =
+        `<p class="kpi-label">${escapeHtml(k.label)}</p>` +
+        `<p class="kpi-val">${escapeHtml(k.value)}</p>` +
+        `<p class="kpi-delta">${escapeHtml(k.delta || "")}</p>` +
+        `<p class="kpi-detail">${escapeHtml(k.detail || "")}</p>`;
+      els.reportKpis.appendChild(card);
+    });
+
+    els.reportInsights.replaceChildren();
+    const ins = data.insights || [];
+    els.reportInsightsWrap.hidden = ins.length === 0;
+    ins.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "insight-card";
+      card.innerHTML =
+        `<p class="insight-tag">${escapeHtml(item.tag || "")}</p>` +
+        `<h4 class="insight-head">${escapeHtml(item.headline || "")}</h4>` +
+        `<p class="insight-body">${escapeHtml(item.body || "")}</p>`;
+      els.reportInsights.appendChild(card);
+    });
+
+    els.reportCharts.replaceChildren();
+    const visuals = data.visuals || [];
+    els.reportChartsWrap.hidden = visuals.length === 0;
+    const prov = {
+      role_scope: data.scope_summary,
+      datasets: data.datasets || [],
+      caveats: data.caveats || [],
+    };
+    visuals.forEach((v) => {
+      const card = createVisualCard(v, {
+        question: data.title || "Executive Brief",
+        provenance: prov,
+        mode: "chat",
+      });
+      els.reportCharts.appendChild(card);
+    });
+    els.reportPinAll.disabled = visuals.length === 0;
+
+    const caveats = data.caveats || [];
+    els.reportCaveats.hidden = caveats.length === 0;
+    if (caveats.length) {
+      els.reportCaveats.innerHTML =
+        `<strong>Notes &amp; sources</strong><ul>${caveats.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
+    }
+  } catch (err) {
+    if (tok !== reportToken) return;
+    els.reportError.textContent = err?.message || "Could not build the report right now.";
+    els.reportError.hidden = false;
+  } finally {
+    if (tok === reportToken) els.reportLoading.hidden = true;
+  }
+}
+
+async function pinAllReportCharts() {
+  const visuals = (lastReportPayload && lastReportPayload.visuals) || [];
+  if (!visuals.length) return;
+  els.reportPinAll.disabled = true;
+  let added = 0;
+  try {
+    for (const v of visuals) {
+      const res = await fetch("api/pins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          role_id: state.roleId,
+          title: v.title || "Report visual",
+          subtitle: v.subtitle || "",
+          question: lastReportPayload.title || "Executive Brief",
+          visual: v,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      added += 1;
+    }
+    await refreshPinCount();
+    els.reportStatus.textContent = `Pinned ${added} chart${added === 1 ? "" : "s"} to Dashboard.`;
+    els.reportStatus.hidden = false;
+  } catch (err) {
+    els.reportError.textContent = err?.message || "Could not pin charts right now.";
+    els.reportError.hidden = false;
+  } finally {
+    els.reportPinAll.disabled = false;
+  }
+}
 
 function switchTab(tab, { resume = false } = {}) {
   const from = state.tab;
@@ -2135,17 +2275,20 @@ function switchTab(tab, { resume = false } = {}) {
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
   els.viewChat.hidden = tab !== "chat";
+  if (els.viewReport) els.viewReport.hidden = tab !== "report";
   els.viewDashboard.hidden = tab !== "dashboard";
   syncHash();
   setMode();
   window.scrollTo({ top: resume && from !== tab ? tabPlace[tab] : 0 });
+  if (tab === "report") loadAndRenderReport();
   if (tab === "dashboard") loadAndRenderDashboard();
 }
 
-/* Every view has its own address (R30): #chat, #chat/<id>, #dashboard. A chat asked under a
+/* Every view has its own address (R30): #chat, #chat/<id>, #report, #dashboard. A chat asked under a
    scoped role carries that role too, since the server only opens a chat for the role that owns it. */
 function hashFor() {
   if (state.tab === "dashboard") return "#dashboard";
+  if (state.tab === "report") return "#report";
   if (!state.sessionId) return "#chat";
   const role = state.roleId !== state.defaultRoleId ? `?as=${encodeURIComponent(state.roleId)}` : "";
   return `#chat/${encodeURIComponent(state.sessionId)}${role}`;
@@ -2159,6 +2302,7 @@ function syncHash() {
 function readHash() {
   const m = /^#chat\/([^?]+)(?:\?as=([\w-]+))?$/.exec(location.hash);
   if (m) return { tab: "chat", sessionId: decodeURIComponent(m[1]), roleId: m[2] || null };
+  if (location.hash === "#report") return { tab: "report", sessionId: null, roleId: null };
   return { tab: location.hash === "#dashboard" ? "dashboard" : "chat", sessionId: null, roleId: null };
 }
 
@@ -2211,7 +2355,12 @@ function applyRoleChange(newRoleId) {
   state.sessions = [];
   renderSessions();
   ++dashboardToken;
+  ++reportToken;
+  lastReportPayload = null;
   els.dashboardGrid.replaceChildren();
+  if (els.reportKpis) els.reportKpis.replaceChildren();
+  if (els.reportInsights) els.reportInsights.replaceChildren();
+  if (els.reportCharts) els.reportCharts.replaceChildren();
   closeDrawer();
   els.tooltip.hidden = true;
   paintRole();
@@ -2220,6 +2369,7 @@ function applyRoleChange(newRoleId) {
   setMode();
   syncHash();
   loadSessions();
+  if (state.tab === "report") loadAndRenderReport();
   if (state.tab === "dashboard") loadAndRenderDashboard();
 }
 
@@ -2240,6 +2390,11 @@ async function boot() {
   if (els.turnPrev) els.turnPrev.addEventListener("click", () => jumpToTurn(-1));
   if (els.turnNext) els.turnNext.addEventListener("click", () => jumpToTurn(1));
   els.gotoChatBtn.addEventListener("click", () => switchTab("chat", { resume: true }));
+  if (els.heroReportBtn) els.heroReportBtn.addEventListener("click", () => switchTab("report"));
+  if (els.dashReportBtn) els.dashReportBtn.addEventListener("click", () => switchTab("report"));
+  if (els.reportPinAll) els.reportPinAll.addEventListener("click", pinAllReportCharts);
+  if (els.reportPrint) els.reportPrint.addEventListener("click", () => window.print());
+  if (els.reportRefresh) els.reportRefresh.addEventListener("click", loadAndRenderReport);
   els.newChatBtn.addEventListener("click", () => resetChat());
   els.libraryBtn.addEventListener("click", () => openLibrary(els.libraryBtn));
   els.metricsBtn.addEventListener("click", () => {
@@ -2293,17 +2448,20 @@ async function boot() {
     sel.addEventListener("change", () => {
       state.filters[key] = sel.value;
       paintFilters();
+      if (state.tab === "report") loadAndRenderReport();
     });
   });
   els.filterReset.addEventListener("click", () => {
     state.filters = { ...DEFAULT_FILTERS };
     paintFilters();
+    if (state.tab === "report") loadAndRenderReport();
   });
 
-  [els.windowSelect, els.ctxWindowSelect].filter(Boolean).forEach((sel) => {
+  [els.barWindowSelect, els.reportWindowSelect, els.windowSelect, els.ctxWindowSelect].filter(Boolean).forEach((sel) => {
     sel.addEventListener("change", () => {
       state.filters.window = sel.value;
       paintFilters();
+      if (state.tab === "report") loadAndRenderReport();
     });
   });
 
@@ -2401,7 +2559,9 @@ async function boot() {
     syncTurnPager();
     positionTour();
   });
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncTrayHeight).observe(els.tray);
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => requestAnimationFrame(syncTrayHeight)).observe(els.tray);
+  }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeSeg);
 
   window.addEventListener("hashchange", followHash);
@@ -2425,7 +2585,7 @@ async function boot() {
     [els.roleSelect, els.ctxRoleSelect].filter(Boolean).forEach((sel) => {
       sel.innerHTML = "";
       const group = document.createElement("optgroup");
-      group.label = "Demo roles · No sign-in required";
+      group.label = "Demo roles (no sign-in required)";
       state.roles.forEach((r) => group.appendChild(option(r.id, r.short_label || r.label)));
       sel.appendChild(group);
       sel.value = state.roleId;

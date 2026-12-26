@@ -15,7 +15,34 @@ NICK: dict[str, tuple[str, str]] = {
     **dict.fromkeys(("treasury", "treasury department"), ("d", "TR")), **dict.fromkeys(("hhs", "health and human services", "health & human services"), ("d", "HE")),
     **dict.fromkeys(("agriculture", "usda", "agriculture department"), ("d", "AG")), **dict.fromkeys(("commerce", "commerce department"), ("d", "CM")), **dict.fromkeys(("labor", "dol", "labor department"), ("d", "DL")),
     **dict.fromkeys(("nasa", "space agency", "national aeronautics and space administration"), ("d", "NN")),
+    **dict.fromkeys(("veterans affairs", "veterans affairs department", "va"), ("d", "VA")),
+    **dict.fromkeys(("justice", "doj", "justice department"), ("d", "DJ")),
+    **dict.fromkeys(("interior", "doi", "interior department"), ("d", "IN")),
+    **dict.fromkeys(("transportation", "dot", "transportation department"), ("d", "TD")),
+    **dict.fromkeys(("social security", "social security administration", "ssa"), ("d", "SZ")),
+    **dict.fromkeys(("energy", "doe", "energy department"), ("d", "DN")),
+    **dict.fromkeys(("epa", "environmental protection agency"), ("d", "EP")),
+    **dict.fromkeys(("state department", "department of state"), ("d", "ST")),
+    **dict.fromkeys(("gsa", "general services administration"), ("d", "GS")),
+    **dict.fromkeys(("hud", "housing and urban development"), ("d", "HU")),
+    **dict.fromkeys(("sba", "small business administration"), ("d", "SB")),
+    **dict.fromkeys(("fdic", "federal deposit insurance corporation"), ("d", "FD")),
+    **dict.fromkeys(("smithsonian", "smithsonian institution"), ("d", "SM")),
+    **dict.fromkeys(("sec", "securities and exchange commission"), ("d", "SE")),
+    **dict.fromkeys(("nrc", "nuclear regulatory commission"), ("d", "NU")),
+    **dict.fromkeys(("nara", "national archives", "national archives and records administration"), ("d", "NQ")),
+    **dict.fromkeys(("education department", "department of education"), ("d", "ED")),
+    **dict.fromkeys(("opm", "office of personnel management"), ("d", "OM")),
+    **dict.fromkeys(("usaid", "agency for international development"), ("d", "AM")),
+    **dict.fromkeys(("eeoc", "equal employment opportunity commission"), ("d", "EE")),
+    **dict.fromkeys(("nsf", "national science foundation"), ("d", "NF")),
+    **dict.fromkeys(("ftc", "federal trade commission"), ("d", "FT")),
+    **dict.fromkeys(("nlrb", "national labor relations board"), ("d", "NL")),
+    **dict.fromkeys(("omb", "office of management and budget"), ("d", "BO")),
     "army": ("a", "AR"), "navy": ("a", "NV"), "air force": ("a", "AF"),
+    "fbi": ("o", "DJ02"), "bureau of prisons": ("o", "DJ03"), "bop": ("o", "DJ03"), "dea": ("o", "DJ06"), "usms": ("o", "DJ08"), "atf": ("o", "DJ15"),
+    "national park service": ("o", "IN10"), "nps": ("o", "IN10"), "fish and wildlife service": ("o", "IN15"), "fws": ("o", "IN15"), "usgs": ("o", "IN08"), "blm": ("o", "IN05"),
+    "faa": ("o", "TD03"), "fhwa": ("o", "TD04"), "ferc": ("o", "DNFE"), "vha": ("o", "VATA"), "vba": ("o", "VABA"),
     **dict.fromkeys(("census", "census bureau"), ("o", "CM63")), **dict.fromkeys(("noaa",), ("o", "CM54")), **dict.fromkeys(("uspto", "patent office", "patent and trademark office"), ("o", "CM56")), "nist": ("o", "CM57"),
     **dict.fromkeys(("irs", "internal revenue service"), ("o", "TR93")), "fda": ("o", "HE36"), "nih": ("o", "HE38"), "cdc": ("o", "HE39"), "cms": ("o", "HE70"), "forest service": ("o", "AG11"),
     "cbp": ("o", "HSBD"), "tsa": ("o", "HSBC"), "fema": ("o", "HSCB"), "ice": ("o", "HSBB"), "cisa": ("o", "HSCA"), "uscis": ("o", "HSAB"), "secret service": ("o", "HSAD"), "coast guard": ("o", "HSAC"),
@@ -82,13 +109,21 @@ class Asked:
     rank: tuple[str, tuple[str, ...]] | None = None  # "most" or "least", and the figures that would each be a fair way to rank it
 
 
-# Agencies people ask about that this data doesn't hold. In capitals where the letters are also a word.
+# Agencies people ask about that a smaller build may not hold (USPS is never in OPM EHRI).
 ELSEWHERE = {name: re.compile(words) for name, words in {
     "Veterans Affairs": r"\bVA\b(?! (?:hiring|state))|(?i:\bveterans affairs\b|\bveterans health administration\b)", "the State Department": r"\bState Department\b|(?i:\bdepartment of state\b)", "Justice": r"\bDOJ\b|\bFBI\b|\bBOP\b|\bDEA\b|\bATF\b|(?i:\b(?:department of justice|justice department|bureau of prisons)\b)",
     "Interior": r"\bDOI\b|(?i:\b(?:department of the interior|interior department|national park service|park service)\b)", "Energy": r"\bDOE\b|(?i:\b(?:department of energy|energy department)\b)", "Transportation": r"\bFAA\b|(?i:\b(?:department of transportation|transportation department)\b)",
     "Education": r"(?i:\b(?:department of education|education department)\b)", "Housing and Urban Development": r"\bHUD\b", "the EPA": r"\bEPA\b|(?i:\benvironmental protection agency\b)", "Social Security": r"\bSSA\b|(?i:\bsocial security administration\b)",
     "GSA": r"\bGSA\b|(?i:\bgeneral services administration\b)", "OPM": r"(?i:\b(?:work|works|working|left|people|staff|employees|hired|headcount) (?:at|in|by|for)? ?OPM\b)", "USAID": r"\bUSAID\b", "the Small Business Administration": r"\bSBA\b|(?i:\bsmall business administration\b)", "the Postal Service": r"\bUSPS\b|(?i:\bpostal service\b(?! agency))",
 }.items()}
+
+_ELSEWHERE_DEPT: dict[str, str | None] = {
+    "Veterans Affairs": "VA", "the State Department": "ST", "Justice": "DJ",
+    "Interior": "IN", "Energy": "DN", "Transportation": "TD",
+    "Education": "ED", "Housing and Urban Development": "HU", "the EPA": "EP",
+    "Social Security": "SZ", "GSA": "GS", "OPM": "OM", "USAID": "AM",
+    "the Small Business Administration": "SB", "the Postal Service": None,
+}
 
 
 def _loose(form: str) -> str:
@@ -101,22 +136,43 @@ class Reader:
     def __init__(self, labels: dict[str, dict[str, Any]]) -> None:
         self.labels = labels
         forms: dict[str, set[tuple[str, str]]] = {}
+        present: set[tuple[str, str]] = set()
         for key, names in labels["any"].items():
             kind, code = key.split(":", 1)
             if kind in "dao":
+                present.add((kind, code))
                 for name in names:
                     forms.setdefault(plain(name), set()).add((kind, code))
-        # "Office of the Inspector General" is in eight departments. It is still a name, so a number after it isn't the last agency's.
-        self.forms = {f: next(iter(c)) if len(c) == 1 else ("?", "") for f, c in forms.items() if len(f.split()) > 1 and f not in NICK}
-        everything = sorted([*NICK, *self.forms], key=len, reverse=True)
+        dept_codes = {code for kind, code in present if kind == "d"}
+        self._nick = {k: v for k, v in NICK.items() if v in present}
+        self._elsewhere = {name: rx for name, rx in ELSEWHERE.items() if _ELSEWHERE_DEPT.get(name) not in dept_codes}
+        # "Office of the Inspector General" is in many departments. A single-unit agency whose
+        # department, agency, and sub-agency share one name is NOT ambiguous — prefer ('d', code).
+        home = labels.get("home", {})
+        resolved_forms: dict[str, tuple[str, str]] = {}
+        for f, c in forms.items():
+            if len(f.split()) <= 1 or f in self._nick:
+                continue
+            if len(c) == 1:
+                resolved_forms[f] = next(iter(c))
+            else:
+                depts = {code for kind, code in c if kind == "d"}
+                owners = {code if kind == "d" else (home.get(code) if kind == "o" else None) for kind, code in c}
+                owners.discard(None)
+                if len(depts) == 1 and (not owners or owners == depts):
+                    resolved_forms[f] = ("d", next(iter(depts)))
+                else:
+                    resolved_forms[f] = ("?", "")
+        self.forms = resolved_forms
+        everything = sorted([*self._nick, *self.forms], key=len, reverse=True)
         self._pattern = re.compile(r"(?<![a-z0-9])(?:" + "|".join(map(_loose, everything)) + r")(?![a-z0-9])")
 
     def names(self, text: str, *, shared: bool = False) -> list[Name]:
         low, out = text.lower().replace("’", "'").replace("u.s.", "    "), []
         low += " " * (len(text) - len(low))
         for m in self._pattern.finditer(low):
-            said = m[0] if m[0] in NICK else plain(m[0])
-            found = NICK.get(said) or self.forms.get(said) or NICK.get(re.sub(r"[\s\-]+", " ", m[0]))
+            said = m[0] if m[0] in self._nick else plain(m[0])
+            found = self._nick.get(said) or self.forms.get(said) or self._nick.get(re.sub(r"[\s\-]+", " ", m[0]))
             if not found or (found[0] == "?" and not shared) or (said in _CASED and text[m.start():m.end()] != _CASED[said]):
                 continue
             if found == ("d", "NN") and re.search(r"\b(?:departments|agencies)(?: and| plus|,)(?: the)? $", low[:m.start()]):
@@ -162,7 +218,7 @@ class Reader:
             q.dates, q.month, q.beyond = None, "", ""
         q.rank = _rank(low, bare, q)
         q.trait = next((t for t, (_, outright, _) in TRAITS.items() if outright and outright.search(low)), "")
-        q.elsewhere = next((name for name, words in ELSEWHERE.items() if words.search(question)), "")
+        q.elsewhere = next((name for name, words in self._elsewhere.items() if words.search(question)), "")
         if m := _FLOOR.search(low):
             n = int(float(m["n"].replace(",", "")) * (1000 if m["k"] else 1))
             q.floor = ("over" if re.match(r"more|over|above|at least|bigger|larger", m["how"]) else "under", n)

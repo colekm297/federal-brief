@@ -504,8 +504,9 @@ def _wrong_way(m: re.Match[str], text: str, matches: list[Fact]) -> str:
     if m["sign"] in "+" and m["sign"] and moves[0].value < 0 or m["sign"] in ("-", "−", "–") and moves[0].value > 0:
         return f"{m[0].strip()} has the wrong sign"
     cuts = [0, *(c.start() for c in _CLAUSE.finditer(text)), len(text)]
-    near = text[max(m.start() - 60, max(c for c in cuts if c <= m.start())):min(m.end() + 40, min(c for c in cuts if c >= m.end()))]
-    up, down = _UP.search(near), _DOWN.search(near)
+    lo = max(m.start() - 60, max(c for c in cuts if c <= m.start()))
+    hi = min(m.end() + 40, min(c for c in cuts if c >= m.end()))
+    up, down = _UP.search(text, lo, hi), _DOWN.search(text, lo, hi)
     if moves[0].value < 0 and up and not down:
         return f"{m[0].strip()} is a drop, and the sentence says it went up"
     if moves[0].value > 0 and down and not up:

@@ -380,11 +380,8 @@ class Counter:
 
     def _totals(self, v: Verdict, whole: dict[str, People], result: dict[str, Any], rows: list[dict[str, Any]], key: Callable[[dict[str, Any]], Any]) -> None:
         said = result.get("totals") or {}
-        hidden = {k for k, c in whole.items() if c["now"] < HIDE}  # an agency left with nobody is hidden like one with three
-        if len(hidden) == 1 and len(whole) > 1:
-            hidden.add(min((k for k in whole if k not in hidden and whole[k]["now"]), key=lambda k: whole[k]["now"], default=next(iter(hidden))))
-        shown = [c for k, c in whole.items() if k not in hidden]
-        add = lambda f: sum(c[f] for c in shown)  # noqa: E731
+        # True scope grand totals include all groups (complementary suppression on rows protects small cells).
+        add = lambda f: sum(c[f] for c in whole.values())  # noqa: E731
         truth = {"total_headcount": add("now"), "total_start_headcount": add("was"), "total_net_change": add("now") - add("was"), "total_seps": add("left"), "total_drp_exits": add("deferred"), "total_core_vol_quits": add("quit"),
                  "total_core_retirements": add("retired"), "total_involuntary_rif": add("let_go"), "total_reductions_in_force": add("laid_off"), "total_hires": add("hired"),
                  "total_other_seps": add("left") - add("deferred") - add("quit") - add("retired") - add("let_go"), "recorded_net_flow": add("hired") - add("left"),

@@ -6,30 +6,82 @@ and provides standardized SQL classification expressions for non-sensitive cuts.
 """
 from __future__ import annotations
 
-# The departments this app loads: seven cabinet departments, and NASA since December 24, 2026.
-# Parameterized in build_db.py so scaling to all 123 departments is a single flag.
+# Core 8 agencies used for published OPM Table Builder checks & synthetic fixtures.
+# build_db.py defaults to ALL federal agencies in the OPM raw dataset (2.02M active employees, 123+ agencies).
 DEFAULT_DEPARTMENTS: tuple[str, ...] = ("DOD", "HS", "TR", "HE", "AG", "CM", "DL", "NN")
 
 DEPARTMENT_LABELS: dict[str, str] = {
     "DOD": "Department of Defense",
+    "VA": "Department of Veterans Affairs",
     "HS": "Department of Homeland Security",
+    "DJ": "Department of Justice",
     "TR": "Department of the Treasury",
-    "HE": "Department of Health and Human Services",
     "AG": "Department of Agriculture",
+    "HE": "Department of Health and Human Services",
+    "IN": "Department of the Interior",
+    "TD": "Department of Transportation",
+    "SZ": "Social Security Administration",
     "CM": "Department of Commerce",
-    "DL": "Department of Labor",
     "NN": "National Aeronautics and Space Administration",
+    "DN": "Department of Energy",
+    "EP": "Environmental Protection Agency",
+    "ST": "Department of State",
+    "DL": "Department of Labor",
+    "GS": "General Services Administration",
+    "HU": "Department of Housing and Urban Development",
+    "SB": "Small Business Administration",
+    "FD": "Federal Deposit Insurance Corporation",
+    "SM": "Smithsonian Institution",
+    "SE": "Securities and Exchange Commission",
+    "NU": "Nuclear Regulatory Commission",
+    "NQ": "National Archives and Records Administration",
+    "ED": "Department of Education",
+    "OM": "Office of Personnel Management",
+    "AM": "U.S. Agency for International Development",
+    "EE": "Equal Employment Opportunity Commission",
+    "NF": "National Science Foundation",
+    "FT": "Federal Trade Commission",
+    "CU": "National Credit Union Administration",
+    "BG": "Pension Benefit Guaranty Corporation",
+    "CT": "Commodity Futures Trading Commission",
+    "IB": "U.S. Agency for Global Media",
+    "NL": "National Labor Relations Board",
+    "BO": "Office of Management and Budget",
 }
 
-# Maps OPM department_code to FEVS agency code(s)
+# Maps OPM department_code to FEVS agency code(s) — verified against 2024_OPM_FEVS_PRDF_Codebook.xlsx Sheet 3.
 DEPARTMENT_TO_FEVS_AGENCIES: dict[str, tuple[str, ...]] = {
     "DOD": ("AR", "NV", "AF", "DD"),
     "HS": ("HS",),
+    "DJ": ("DJ",),
     "TR": ("TR",),
     "HE": ("HE",),
     "AG": ("AG",),
+    "IN": ("IN",),
+    "TD": ("TD",),
+    "SZ": ("SZ",),
     "CM": ("CM",),
+    "DN": ("DN", "DR"),
+    "EP": ("EP",),
+    "ST": ("ST",),
     "DL": ("DL",),
+    "GS": ("GS",),
+    "HU": ("HU",),
+    "SB": ("SB",),
+    "ED": ("ED",),
+    "NU": ("NU",),
+    "AM": ("AM",),
+    "NQ": ("NQ",),
+    "OM": ("OM",),
+    "EE": ("EE",),
+    "NF": ("NF",),
+    "FT": ("FT",),
+    "CU": ("CU",),
+    "BG": ("BG",),
+    "CT": ("CT",),
+    "IB": ("IB",),
+    "NL": ("NL",),
+    "BO": ("BO",),
 }
 
 FEVS_AGENCY_TO_DEPARTMENT: dict[str, str] = {
@@ -249,6 +301,36 @@ OPM_SUBAGENCY_TO_FEVS_LEVEL1: dict[str, str] = {
     "DD60": "DD60",  # Defense Health Agency (DHA)
     "DD83": "DD60",  # Military Treatment Facilities under DHA
     "DD63": "DD63",  # Defense Contract Management Agency
+    "ARAF": "ARAF",  # United States Army Futures Command
+    "ARFC": "ARFC",  # U.S. Army Forces Command
+    # --- Department of Justice (DJ) — verified against 2024_OPM_FEVS_PRDF_Codebook.xlsx Sheet 4 ---
+    "DJ02": "DJFB",  # Federal Bureau of Investigation (FBI)
+    "DJ03": "DJBP",  # Bureau of Prisons / Federal Prison System
+    "DJ06": "DJEA",  # Drug Enforcement Administration (DEA)
+    "DJ08": "DJMS",  # U.S. Marshals Service
+    "DJ09": "DJAO",  # Executive Office for U.S. Attorneys
+    "DJ12": "DJIR",  # Executive Office for Immigration Review
+    "DJ15": "DJAT",  # Bureau of Alcohol, Tobacco, Firearms and Explosives (ATF)
+    # --- Department of the Interior (IN) — note FEVS codes differ from OPM sub_agency codes! ---
+    "IN05": "IN01",  # Bureau of Land Management
+    "IN07": "IN02",  # Bureau of Reclamation
+    "IN06": "IN03",  # Indian Affairs / Bureau of Indian Affairs
+    "IN08": "IN05",  # U.S. Geological Survey (USGS)
+    "IN10": "IN06",  # National Park Service (NPS)
+    "IN15": "IN07",  # U.S. Fish and Wildlife Service (FWS)
+    "IN01": "IN14",  # Office of the Secretary of the Interior
+    "IN28": "IN17",  # Bureau of Indian Education
+    # --- Department of Transportation (TD) ---
+    "TD01": "TD01",  # Office of the Secretary of Transportation (OST)
+    "TD03": "TD03",  # Federal Aviation Administration (FAA)
+    "TD04": "TD04",  # Federal Highway Administration (FHWA)
+    "TD05": "TD05",  # Federal Railroad Administration (FRA)
+    "TD09": "TD09",  # Federal Transit Administration (FTA)
+    # --- General Services Administration (GS) ---
+    "GS30": "GS01",  # Federal Acquisition Service (FAS)
+    "GS03": "GS02",  # Public Buildings Service (PBS)
+    # --- Housing and Urban Development (HU) ---
+    "HUMM": "HU16",  # Assistant Secretary for Housing - Federal Housing Commissioner (FHA)
 }
 
 # Post-Feb-2022 OPM occupational series added after the EEOC MD-715 Feb 2022 crosswalk.

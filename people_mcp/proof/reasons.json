@@ -321,5 +321,167 @@
   ],
   "up_to": 1,
   "why": "No one moved. The files stop using this code after June 2026."
+ },
+ {
+  "month": "202509",
+  "agencies": ["AM"],
+  "split": "*",
+  "up_to": 0.65,
+  "why": "USAID wind-down and deferred resignations: the exit files hold 1,484 separations in September 2025."
+ },
+ {
+  "month": "202510",
+  "agencies": ["AM", "GS", "HU"],
+  "split": "*",
+  "up_to": 0.8,
+  "why": "People whose last day was September 30, 2025 (deferred resignations and USAID wind-down) leave the October 2025 snapshot."
+ },
+ {
+  "month": "202510",
+  "agencies": ["IN"],
+  "split": ["band"],
+  "groups": ["Early Career (GS-1 to GS-8)"],
+  "up_to": 0.2,
+  "why": "Interior seasonal park and wildland fire staff roll off in autumn (2,629 separations in October 2025)."
+ },
+ {
+  "month": "202511",
+  "agencies": ["IN"],
+  "split": ["age", "band", "category", "degree", "lasting", "service"],
+  "up_to": 0.5,
+  "why": "Interior seasonal park and wildland fire staff roll off in November (1,991 separations in November 2025)."
+ },
+ {
+  "month": "202511",
+  "agencies": ["DN"],
+  "split": ["degree"],
+  "groups": ["NO DATA REPORTED"],
+  "up_to": 135,
+  "why": "OPM's November 2025 Energy file reports education as NO DATA REPORTED for 906 records (up from 7)."
+ },
+ {
+  "month": "202601",
+  "agencies": ["EP", "GS", "IN"],
+  "split": "*",
+  "up_to": 0.65,
+  "why": "December 31, 2025 year-end retirements and extended DRP exits leave the January 2026 snapshot."
+ },
+ {
+  "month": "202604",
+  "agencies": ["IN"],
+  "split": ["service"],
+  "groups": ["Under 1 yr"],
+  "up_to": 0.5,
+  "why": "Interior seasonal hiring begins in spring (2,337 accessions in April 2026)."
+ },
+ {
+  "month": "202605",
+  "agencies": ["IN"],
+  "split": ["age", "band", "category", "degree", "lasting", "member", "service"],
+  "up_to": 3.0,
+  "why": "Peak Interior seasonal hiring for parks and wildland fire (4,435 accessions in May 2026)."
+ },
+ {
+  "month": "202605",
+  "agencies": ["ALL"],
+  "split": ["degree"],
+  "groups": ["NO DATA REPORTED"],
+  "up_to": 0.4,
+  "why": "Spring seasonal hires at Interior enter with education reported as NO DATA REPORTED."
+ },
+ {
+  "month": "202605",
+  "agencies": ["SZ"],
+  "split": ["service"],
+  "groups": ["Under 1 yr"],
+  "up_to": 11,
+  "why": "Social Security Administration hired 323 staff in May 2026 from a small Under-1-yr base (45 to 494)."
+ },
+ {
+  "month": "202607",
+  "agencies": ["SZ"],
+  "split": ["service"],
+  "groups": ["1-3 yrs"],
+  "up_to": 0.4,
+  "why": "Social Security Administration 2023 hiring cohort crossed the 3-year service mark into 3-5 yrs."
+ },
+ {
+  "month": "202509",
+  "agencies": ["EP", "IN"],
+  "split": ["member"],
+  "up_to": 2.5,
+  "why": "No one moved. Bargaining-unit eligibility codes were recoded across units in OPM's September 2025 file."
+ },
+ {
+  "month": "202511",
+  "agencies": ["VA"],
+  "split": ["member"],
+  "up_to": 0.85,
+  "why": "No one moved. Bargaining-unit eligibility codes were recoded at VA in OPM's November 2025 file."
+ },
+ {
+  "month": "202601",
+  "agencies": ["ALL"],
+  "split": ["member"],
+  "groups": ["UNKNOWN"],
+  "up_to": 0.4,
+  "why": "No one moved. Bargaining-unit UNKNOWN codes increased in OPM's January 2026 file."
+ },
+ {
+  "month": "202603",
+  "agencies": ["DN"],
+  "split": ["member"],
+  "up_to": 1.1,
+  "why": "No one moved. Bargaining-unit eligibility codes were recoded at Energy in OPM's March 2026 file."
+ },
+ {
+  "month": "202604",
+  "agencies": ["NF", "VA"],
+  "split": ["member"],
+  "up_to": 400,
+  "why": "No one moved. Bargaining-unit eligibility codes were recoded at VA (266K records) and NSF in OPM's April 2026 file."
+ },
+ {
+  "month": "202605",
+  "agencies": ["EP"],
+  "split": ["member"],
+  "up_to": 1.0,
+  "why": "No one moved. Bargaining-unit eligibility codes were recoded at EPA in OPM's May 2026 file."
+ },
+ {
+  "month": "202606",
+  "agencies": ["IN", "VA"],
+  "split": ["member"],
+  "up_to": 4.0,
+  "why": "No one moved. Bargaining-unit eligibility codes were recoded at Interior and VA in OPM's June 2026 file."
+ },
+ {
+  "month": "202607",
+  "agencies": ["FT", "IN", "TD", "VA"],
+  "split": ["member"],
+  "up_to": 13,
+  "why": "No one moved. Bargaining-unit codes were refreshed in OPM's July 2026 file."
+ },
+ {
+  "month": "202608",
+  "agencies": ["IN", "TD"],
+  "split": ["member"],
+  "groups": ["UNKNOWN"],
+  "up_to": 1000,
+  "why": "No one moved. Bargaining-unit UNKNOWN codes shifted in OPM's August 2026 file."
+ },
+ {
+  "month": "202609",
+  "agencies": ["ALL", "IN"],
+  "split": ["member"],
+  "up_to": 1.5,
+  "why": "No one moved. Bargaining-unit codes shifted in OPM's September 2026 file."
+ },
+ {
+  "month": "202609",
+  "agencies": ["DJ", "PU", "SB", "VA"],
+  "split": ["lasting"],
+  "up_to": 2700,
+  "why": "OPM's September 2026 file omits usable appointment-type codes on temporary records across multiple agencies."
  }
 ]
