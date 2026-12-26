@@ -269,22 +269,39 @@ def test_ci_zero_naive_substring_in_low_checks_and_trap_regressions(client: Test
 
 
 def test_ci_executive_report_and_rbac_redaction(client: TestClient) -> None:
-    """POST /api/report returns governed KPIs, insights, and pinnable charts honoring RBAC."""
+    """POST /api/report returns 6-pillar governed KPIs, insights, and distinct pinnable visuals honoring RBAC."""
+    import json as _json
+
     r_ent = client.post("/api/report", json={"role_id": "enterprise_analyst", "window": "13m", "filters": {}})
     assert r_ent.status_code == 200
     d_ent = r_ent.json()
     assert d_ent["pay_redacted"] is False
-    assert len(d_ent["kpis"]) >= 4
-    assert len(d_ent["insights"]) >= 2
-    assert len(d_ent["visuals"]) >= 3
+    assert len(d_ent["kpis"]) == 6
+    assert len(d_ent["insights"]) >= 4
+    assert len(d_ent["visuals"]) >= 4
     assert all(v.get("query_spec") for v in d_ent["visuals"])
+    # Zero duplicate chart titles or duplicate (tool, chart_mode) pairs
+    titles = [v.get("title") for v in d_ent["visuals"]]
+    assert len(titles) == len(set(titles)), titles
+    tools = {v["query_spec"].get("tool") for v in d_ent["visuals"]}
+    assert {"workforce_summary", "pay_analysis", "snapshot_cut"} <= tools, tools
 
-    # NOAA manager must have pay redacted and zero pay/payroll charts
+    # Census HRBP also gets a clean multi-pillar brief
+    r_cen = client.post("/api/report", json={"role_id": "census_hrbp", "window": "13m", "filters": {}})
+    assert r_cen.status_code == 200
+    d_cen = r_cen.json()
+    assert d_cen["pay_redacted"] is False
+    assert len(d_cen["kpis"]) == 6
+    assert len(d_cen["visuals"]) >= 4
+
+    # NOAA manager must have pay redacted and zero dollar figures or pay visuals anywhere
     r_noaa = client.post("/api/report", json={"role_id": "noaa_manager", "window": "3m", "filters": {}})
     assert r_noaa.status_code == 200
     d_noaa = r_noaa.json()
     assert d_noaa["pay_redacted"] is True
+    assert len(d_noaa["kpis"]) == 6
     assert any(k["value"] == "Redacted" for k in d_noaa["kpis"])
     assert all("pay" not in (v.get("title") or "").lower() for v in d_noaa["visuals"])
+    assert "$" not in _json.dumps({"kpis": d_noaa["kpis"], "insights": d_noaa["insights"], "visuals": d_noaa["visuals"]})
 
 

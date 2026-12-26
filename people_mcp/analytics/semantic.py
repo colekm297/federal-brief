@@ -106,7 +106,7 @@ DATA_CAVEATS: dict[str, str] = {
         "EEOC OPM-to-SOC crosswalk."
     ),
     "model_validation_honesty": (
-        "The factor model compares up to 86 bureaus, not people. It is judged on bureaus it has not seen: 5-fold cross-validation "
+        "The factor model compares matched federal bureaus, not people. It is judged on bureaus it has not seen: 5-fold cross-validation "
         "over 40 seeded shuffles, the same again without the most extreme bureau, and whole departments held out. Factors are listed "
         "only when all three beat guessing the average. Otherwise the app shows each score's own correlation with a 95% range and says "
         "how many hold up after testing all of them. The ranges come from 1,000 resamples of bureaus. In the model itself, ridge "
@@ -376,7 +376,7 @@ METRIC_CATALOG: list[dict[str, Any]] = [
     {
         "id": "engagement_culture",
         "name": "Engagement, Leadership & Culture",
-        "description": "Official POSTWT-weighted OPM Federal Employee Viewpoint Survey indices: 2024 levels joined across 86 exactly matched bureaus, plus the 2022 → 2023 → 2024 climate trajectory.",
+        "description": "Official POSTWT-weighted OPM Federal Employee Viewpoint Survey indices: 2024 levels joined across matched federal bureaus, plus the 2022 → 2023 → 2024 climate trajectory.",
         "metrics": [
             {
                 "id": "employee_engagement_index",
@@ -567,44 +567,44 @@ DRIVER_PLAYBOOKS: dict[str, list[str]] = {
 
 SUGGESTED_PROMPTS: list[dict[str, str]] = [
     {
-        "label": "DRP vs. regular voluntary quits",
-        "prompt": "Which departments saw the biggest Deferred Resignation wave versus regular voluntary quits since September 2025?",
+        "label": "Workforce growth & backfill",
+        "prompt": "Which departments and major functions are actively growing or backfilling departures versus letting headcount shrink?",
     },
     {
-        "label": "Did 2024 survey scores predict quits?",
-        "prompt": "Did 2024 leadership trust, supervisor effectiveness and workload scores predict 2025–2026 voluntary quits across bureaus?",
+        "label": "Pay benchmarks & supervisor gap",
+        "prompt": "Compare median annual pay, 90th percentile pay, and supervisor pay premiums across the 12 major functions.",
     },
     {
-        "label": "Climate momentum 2022 → 2024",
-        "prompt": "Which bureaus' engagement, leadership trust and workload scores were already falling from 2022 to 2024, and did they lose more people in 2025–2026?",
+        "label": "3-year engagement trends",
+        "prompt": "Chart how Employee Engagement Index scores and leadership trust moved from 2022 to 2024 across federal agencies.",
     },
     {
-        "label": "Why is this bureau an outlier?",
-        "prompt": "How far is the Census Bureau's voluntary quit rate from the average bureau, and how does its workforce differ?",
+        "label": "AI exposure & automation vs. augmentation",
+        "prompt": "Compare observed AI task exposure, automation versus augmentation share, and O*NET role complexity across the 12 major functions.",
     },
     {
-        "label": "Is there a workload tipping point?",
-        "prompt": "Is there a workload score below which voluntary attrition is higher? Compare bureau quartiles.",
+        "label": "Retirement cliff & manager spans",
+        "prompt": "Which agencies and functions carry the highest retirement-risk share (age 55+ or 20+ years of service) and widest manager span of control?",
     },
     {
-        "label": "AI automation vs. augmentation",
-        "prompt": "Which functions have the highest AI task automation share versus augmentation share, and how do their attrition and hiring compare?",
+        "label": "Do 2024 surveys predict exits?",
+        "prompt": "Do 2024 survey scores and workforce traits actually predict exits for bureaus the factor model has not seen?",
     },
     {
-        "label": "How far can we trust the factor model?",
-        "prompt": "How well does the factor model predict attrition for bureaus it hasn't seen?",
+        "label": "DRP buyouts & reported payroll",
+        "prompt": "How much reported annualized base payroll is associated with Deferred Resignation (DRP) exits across agencies?",
     },
     {
-        "label": "AI task exposure & pay by function",
-        "prompt": "Compare observed AI task exposure, role complexity, and median pay across the 12 major functions.",
+        "label": "AI tasks in Data & IT",
+        "prompt": "Which AI-exposed tasks in Data, Math & IT are mostly automated versus mostly augmented?",
     },
     {
-        "label": "Manager span of control & restructuring",
-        "prompt": "Show how manager span of control and headcount shifted across departments from August 2025 to September 2026.",
+        "label": "Workload sustainability quartiles",
+        "prompt": "Do workload sustainability scores show a tipping point for voluntary attrition across bureau quartiles?",
     },
     {
         "label": "Test governance & pay access",
-        "prompt": "Compare median pay and attrition across Commerce bureaus like USPTO, NOAA, NIST, and Census.",
+        "prompt": "Compare median pay, 90th percentile pay, and P90/P25 spread across Commerce bureaus like USPTO, NOAA, NIST, and Census.",
     },
 ]
 
@@ -724,7 +724,7 @@ PROMPT_LIBRARY: list[dict[str, Any]] = [
         "label": "Engagement",
         "prompts": [
             {"title": "3-year engagement trends", "prompt": "Chart how Employee Engagement Index scores moved from 2022 to 2024 across all departments."},
-            {"title": "Leadership trust vs. attrition", "prompt": "Plot 2024 leadership trust against 2025–2026 core voluntary attrition across all 86 matched bureaus."},
+            {"title": "Leadership trust vs. attrition", "prompt": "Plot 2024 leadership trust against 2025–2026 core voluntary attrition across all matched bureaus."},
             {"title": "Do surveys predict quits?", "prompt": "Do 2024 survey scores and workforce traits predict voluntary quits at bureaus the model has not seen?"},
             {"title": "Workload tipping point check", "prompt": "Do workload sustainability scores show a tipping point for voluntary attrition across bureau quartiles?"},
         ],
@@ -795,12 +795,12 @@ GLOSSARY_AND_FORMULAS: dict[str, dict[str, str]] = {
     },
     "fevs_climate": {
         "term": "Employee Engagement & Climate (OPM FEVS)",
-        "meaning": "Official survey-weighted percent-positive scores from the 2022–2024 Federal Employee Viewpoint Survey across 86 matched federal bureaus (engagement, leadership trust, supervisor effectiveness, workload, pay satisfaction, and leave intent).",
+        "meaning": "Official survey-weighted percent-positive scores from the 2022–2024 Federal Employee Viewpoint Survey across matched federal bureaus (engagement, leadership trust, supervisor effectiveness, workload, pay satisfaction, and leave intent).",
         "formula": "Score (% Positive) = Survey-weighted (POSTWT) share of respondents answering 'Agree' or 'Strongly Agree'",
     },
     "driver_model": {
         "term": "Factor Model and Held-Out Fit",
-        "meaning": "A ridge regression across up to 86 bureaus comparing 2024 survey scores and workforce traits with later exits. Each data point is a bureau, so it says nothing about which people quit. It is judged on bureaus it has not seen, and factors are listed only when it beats guessing the average there.",
+        "meaning": "A ridge regression across matched federal bureaus comparing 2024 survey scores and workforce traits with later exits. Each data point is a bureau, so it says nothing about which people quit. It is judged on bureaus it has not seen, and factors are listed only when it beats guessing the average there.",
         "formula": "Cross-validated R² = 1 − (squared error on held-out bureaus ÷ squared error from guessing the average). Zero or below means no better than the average | r = correlation across bureaus, one score at a time, with a 95% range from resampling them",
     },
     "small_cell_suppression": {
