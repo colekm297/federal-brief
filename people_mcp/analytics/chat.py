@@ -44,215 +44,25 @@ GEMINI_INPUT_USD_PER_M = 0.30
 GEMINI_OUTPUT_USD_PER_M = 2.50
 GEMINI_MODEL = os.environ.get("PEOPLE_ANALYTICS_GEMINI_MODEL", "gemini-2.5-flash")
 
-DEPT_ALIASES: dict[str, str] = {
-    "defense": "DOD", "dod": "DOD", "pentagon": "DOD", "army": "DOD", "navy": "DOD", "air force": "DOD",
-    "homeland security": "HS", "homeland": "HS", "dhs": "HS",
-    "treasury": "TR",
-    "health and human services": "HE", "health & human services": "HE", "hhs": "HE",
-    "agriculture": "AG", "usda": "AG",
-    "commerce": "CM",
-    "labor": "DL", "dol": "DL",
-}
-
-BUREAU_ALIASES: dict[str, tuple[str, str]] = {
-    "census": ("CM63", "U.S. Census Bureau"),
-    "noaa": ("CM54", "NOAA"),
-    "uspto": ("CM56", "Patent and Trademark Office"),
-    "patent": ("CM56", "Patent and Trademark Office"),
-    "nist": ("CM57", "NIST"),
-    "irs": ("TR93", "Internal Revenue Service"),
-    "fda": ("HE36", "Food and Drug Administration"),
-    "nih": ("HE38", "National Institutes of Health"),
-    "cdc": ("HE39", "Centers for Disease Control and Prevention"),
-    "cms": ("HE70", "Centers for Medicare & Medicaid Services"),
-    "forest service": ("AG11", "Forest Service"),
-    "cbp": ("HSBD", "Customs and Border Protection"),
-    "tsa": ("HSBC", "Transportation Security Administration"),
-    "fema": ("HSCB", "FEMA"),
-    "ice": ("HSBB", "ICE"),
-    "cisa": ("HSCA", "CISA"),
-    "uscis": ("HSAB", "USCIS"),
-    "secret service": ("HSAD", "U.S. Secret Service"),
-    "coast guard": ("HSAC", "U.S. Coast Guard"),
-    "osha": ("DLSH", "OSHA"),
-    "bls": ("DLLS", "Bureau of Labor Statistics"),
-    "space force": ("AF4G", "U.S. Space Force"),
-    "corps of engineers": ("ARCE", "U.S. Army Corps of Engineers"),
-}
-
-_ENTITY_ALIASES = answer_checks.entity_aliases(BUREAU_ALIASES)
-
-FUNCTION_KEYWORDS: dict[str, str] = {
-    "healthcare": "Healthcare & Clinical", "clinical": "Healthcare & Clinical", "medical": "Healthcare & Clinical",
-    "science": "Science & Research", "research": "Science & Research", "scientist": "Science & Research",
-    "engineering": "Engineering & Architecture", "engineer": "Engineering & Architecture",
-    "data, math": "Data, Math & Information Technology", "data & math": "Data, Math & Information Technology",
-    "data science": "Data, Math & Information Technology", "data scientist": "Data, Math & Information Technology",
-    "data analyst": "Data, Math & Information Technology", "information technology": "Data, Math & Information Technology",
-    "it staff": "Data, Math & Information Technology", "it roles": "Data, Math & Information Technology",
-    "it workforce": "Data, Math & Information Technology", "it workers": "Data, Math & Information Technology",
-    "it specialists": "Data, Math & Information Technology", "tech": "Data, Math & Information Technology",
-    "software": "Data, Math & Information Technology", "cyber": "Data, Math & Information Technology",
-    "legal": "Legal, Regulatory & Compliance", "regulatory": "Legal, Regulatory & Compliance", "attorney": "Legal, Regulatory & Compliance", "compliance": "Legal, Regulatory & Compliance",
-    "law enforcement": "Safety, Security & Law Enforcement", "security": "Safety, Security & Law Enforcement", "safety": "Safety, Security & Law Enforcement", "fire": "Safety, Security & Law Enforcement",
-    "finance": "Finance, Accounting & Economics", "accounting": "Finance, Accounting & Economics", "budget": "Finance, Accounting & Economics",
-    "operations": "General Operations & Administration", "admin": "General Operations & Administration",
-    "human resources": "Human Resources & Talent", "hr staff": "Human Resources & Talent", "hr roles": "Human Resources & Talent", "talent": "Human Resources & Talent",
-    "supply chain": "Supply Chain, Logistics & Transportation", "logistics": "Supply Chain, Logistics & Transportation", "transportation": "Supply Chain, Logistics & Transportation",
-    "communications": "Communications, Education & Public Affairs", "education": "Communications, Education & Public Affairs",
-    "facilities": "Facilities, Maintenance & Skilled Trades", "maintenance": "Facilities, Maintenance & Skilled Trades", "trades": "Facilities, Maintenance & Skilled Trades",
-}
-
-# Uppercase acronyms that collide with common lowercase words (e.g. pronoun "it") — matched case-sensitively.
-_CASE_SENSITIVE_FUNCTION_KEYWORDS: dict[str, str] = {
-    "IT": "Data, Math & Information Technology",
-    "HR": "Human Resources & Talent",
-}
-
-
-_UPPER_ACRO = {
-    "noaa", "nist", "uspto", "cdc", "cms", "fda", "nih", "irs", "cbp", "tsa", "fema",
-    "ice", "cisa", "uscis", "osha", "msha", "bls", "dod", "dhs", "hhs", "usda", "dha",
-    "dla", "disa", "dtra", "dcma", "dcaa", "dfas", "deca", "t2com", "hrsa", "ihs", "fsis",
-    "nrcs", "aphis", "ars", "usmc", "usaf", "usn", "usa", "sba", "epa", "nsa", "cia", "dia",
-    "it", "hr", "ai", "stem", "ses", "gs", "rif", "drp", "opm", "fevs",
-}
-_LOWER_MINOR = {"of", "the", "and", "for", "in", "to", "on", "at", "by", "from", "with"}
-
-
-def _short_name(name: str) -> str:
-    s = str(name or "").strip()
-    replacements = [
-        ("DEPARTMENT OF THE ", ""),
-        ("DEPARTMENT OF ", ""),
-        ("U.S. ", ""),
-        ("NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION", "NOAA"),
-        ("NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY", "NIST"),
-        ("PATENT AND TRADEMARK OFFICE", "USPTO"),
-        ("CENTERS FOR DISEASE CONTROL AND PREVENTION", "CDC"),
-        ("CENTERS FOR MEDICARE & MEDICAID SERVICES", "CMS"),
-        ("FOOD AND DRUG ADMINISTRATION", "FDA"),
-        ("NATIONAL INSTITUTES OF HEALTH", "NIH"),
-        ("INTERNAL REVENUE SERVICE", "IRS"),
-        ("CUSTOMS AND BORDER PROTECTION", "CBP"),
-        ("TRANSPORTATION SECURITY ADMINISTRATION", "TSA"),
-        ("FEDERAL EMERGENCY MANAGEMENT AGENCY", "FEMA"),
-        ("CITIZENSHIP AND IMMIGRATION SERVICES", "USCIS"),
-        ("IMMIGRATION AND CUSTOMS ENFORCEMENT", "ICE"),
-        ("CYBERSECURITY AND INFRASTRUCTURE SECURITY AGENCY", "CISA"),
-        ("OCCUPATIONAL SAFETY AND HEALTH ADMINISTRATION", "OSHA"),
-        ("MINE SAFETY AND HEALTH ADMINISTRATION", "MSHA"),
-        ("BUREAU OF LABOR STATISTICS", "BLS"),
-        ("HEALTH AND HUMAN SERVICES", "Health & Human Services"),
-        ("HOMELAND SECURITY", "Homeland Security"),
-    ]
-    up = s.upper()
-    for old, new in replacements:
-        if up == old or up.startswith(old):
-            s = new + (s[len(old):] if new == "" else "")
-            up = s.upper()
-    if len(s) == 2 and s.isalpha() and s.isupper():
-        return s
-    if s.isupper():
-        tokens = s.split()
-        fixed = []
-        for idx, tok in enumerate(tokens):
-            clean = re.sub(r"[^A-Za-z0-9]", "", tok).lower()
-            if clean in _UPPER_ACRO:
-                fixed.append(tok.upper())
-            elif idx > 0 and clean in _LOWER_MINOR:
-                fixed.append(tok.lower())
-            else:
-                fixed.append(tok.capitalize())
-        s = " ".join(fixed)
-    return s
-
-
-def _fmt_int(v: Any) -> str:
-    if v is None:
-        return "suppressed"
-    if isinstance(v, str):
-        return v
-    return f"{int(round(float(v))):,}"
-
-
-def _fmt_num(v: Any, spec: str = ".1f", unit: str = "%") -> str:
-    """Format a rate, or say it is suppressed instead of printing 0 or failing on None."""
-    return "suppressed" if v is None else f"{v:{spec}}{unit}"
-
-
-def _fmt_usd(v: Any) -> str:
-    if v is None:
-        return "Not reported"
-    if isinstance(v, str):
-        return v
-    return f"${int(round(float(v))):,}"
-
+from .entities import (
+    BUREAU_ALIASES,
+    DEPT_ALIASES,
+    FUNCTION_KEYWORDS,
+    _CASE_SENSITIVE_FUNCTION_KEYWORDS,
+    _ENTITY_ALIASES,
+    _LOWER_MINOR,
+    _UPPER_ACRO,
+    _extract_entities,
+    _fmt_int,
+    _fmt_num,
+    _fmt_usd,
+    _normalize_major_function,
+    _short_name,
+    has_word,
+)
 
 _period_month_name = period_month_name
 _WORKFORCE_CUT_LABELS = WORKFORCE_CUT_LABELS
-
-
-def _extract_entities(text: str) -> dict[str, Any]:
-    low = f" {text.lower()} "
-    depts: list[str] = []
-    for k, code in DEPT_ALIASES.items():
-        if re.search(rf"\b{re.escape(k.strip())}\b", low) and code not in depts:
-            depts.append(code)
-    bureaus: list[str] = []
-    for k, (code, _) in BUREAU_ALIASES.items():
-        if re.search(rf"\b{re.escape(k)}\b", low) and code not in bureaus:
-            bureaus.append(code)
-    funcs: list[str] = []
-    func_hay = low
-    for k, fn in sorted(FUNCTION_KEYWORDS.items(), key=lambda kv: -len(kv[0])):
-        pat = rf"\b{re.escape(k.strip())}\b"
-        if re.search(pat, func_hay):
-            if fn not in funcs:
-                funcs.append(fn)
-            func_hay = re.sub(pat, " ", func_hay)
-    for k, fn in _CASE_SENSITIVE_FUNCTION_KEYWORDS.items():
-        if re.search(rf"\b{re.escape(k)}\b", text) and fn not in funcs:
-            funcs.append(fn)
-
-    window = "13m"
-    window_explicit = False
-    is_full_span_phrase = ("august 2025" in low or "aug 2025" in low) and ("september 2026" in low or "sep 2026" in low)
-    if is_full_span_phrase:
-        window = "13m"
-        window_explicit = True
-    else:
-        # A question may repeat either label from the period picker. Match complete
-        # phrases before the single-month fallback (e.g. Sep 2025 to Sep 2026).
-        period_text = " ".join(low.replace("’", "'").split())
-        for tp in TIME_PERIODS:
-            terms = (tp.ui_label, tp.short_label, *tp.phrases)
-            for term in terms:
-                if not term:
-                    continue
-                phrase = re.escape(term.lower())
-                if term.endswith("month"):
-                    phrase += "s?"
-                if re.fullmatch(r"\d+m", term.lower()):
-                    # Do not interpret $1M or 1M employees as a time period.
-                    phrase += r"(?!\s+(?:employees|workers|people|dollars)\b)"
-                if re.search(r"(?<![\w$.])" + phrase + r"(?!\w)", period_text):
-                    window = tp.id
-                    window_explicit = True
-                    break
-            if window_explicit:
-                break
-        if not window_explicit and any(p in low for p in ("sep 2026", "september 2026")) and not any(p in low for p in ("since ", "from ", "through ")):
-            window = "1m"
-            window_explicit = True
-
-    return {
-        "departments": depts,
-        "sub_agencies": bureaus,
-        "functions": funcs,
-        "window": window,
-        "window_explicit": window_explicit,
-    }
 
 
 _EXIT_VALUES = ("separation_bucket is one of 'Core Voluntary Quit', 'Deferred Resignation (DRP)', 'Core Retirement', 'Involuntary / RIF', 'Transfer Out', "
@@ -293,8 +103,7 @@ _SPAN_PHRASES = (
 
 
 def _asks_span_of_control(text: str) -> bool:
-    low = (text or "").lower()
-    return any(p in low for p in _SPAN_PHRASES)
+    return has_word(text or "", *_SPAN_PHRASES, allow_plural=False)
 
 
 _MEASURE_WORDS = re.compile(
@@ -329,7 +138,7 @@ def _enrich_followup_query(q: str, history: list[dict[str, str]] | None) -> str:
     # Keep topic keywords from previous user question while letting new entities/window override
     topic_hints = []
     for kw in ("engagement trend", "driver", "attrition", "drp", "deferred resignation", "pay", "salary", "fevs", "engagement", "ai exposure", "ai task", "span of control", "hiring", "restructuring", "scatter", "threshold", "trend"):
-        if kw in prev_q.lower() and kw not in low:
+        if has_word(prev_q, kw) and not has_word(low, kw):
             topic_hints.append(kw)
     if topic_hints:
         return f"{q} ({' '.join(topic_hints[:3])})"
@@ -823,44 +632,24 @@ def _human_label(key: str, provided: str | None = None) -> str:
 
 
 def _column_format(key, rows):
-    low = key.lower()
-    if low.endswith("_pp") or low in ("contribution_pp", "outcome_pp_per_sd"):
+    col = key.lower()
+    if col.endswith("_pp") or col in ("contribution_pp", "outcome_pp_per_sd"):
         return "pp"
-    if low.endswith("_payroll_m") or low.endswith("_delta_m"):
+    if col.endswith("_payroll_m") or col.endswith("_delta_m"):
         return "usd_m"
-    if low in ("restructuring_impact_score", "avg_tenure_yrs", "role_complexity_jz", "job_zone"):
+    if col in ("restructuring_impact_score", "avg_tenure_yrs", "role_complexity_jz", "job_zone"):
         return "score"
-    if low.endswith("_pct") or low.startswith("eei_") or low in ("workload_reasonable", "pay_satisfaction", "innovation_climate", "learning_development", "global_satisfaction", "performance_confidence"):
+    if col.endswith("_pct") or col.startswith("eei_") or col in ("workload_reasonable", "pay_satisfaction", "innovation_climate", "learning_development", "global_satisfaction", "performance_confidence"):
         return "pct"
-    if ("pay" in low or "salary" in low) and low != "pay_satisfaction" and not re.search(r"(?:^|_)ratio(?:_|$)", low):
+    if re.search(r"(?:^|_)(?:pay|salary|salaries|comp|wage)(?:_|$)", col) and col != "pay_satisfaction" and not re.search(r"(?:^|_)ratio(?:_|$)", col):
         return "usd"
-    if re.search(r"(?:^|_)ratio(?:_|$)", low) or low in ("span_of_control", "span_shift"):  # not "sepaRATIOns"
+    if re.search(r"(?:^|_)ratio(?:_|$)", col) or col in ("span_of_control", "span_shift"):  # not "sepaRATIOns"
         return "ratio"
     value = next((r[key] for r in rows if r.get(key) is not None), None)
     return "int" if isinstance(value, int) else "score" if isinstance(value, float) else "text"
 
 
-def _normalize_major_function(val: str) -> str:
-    raw = str(val or "").strip()
-    if raw in MAJOR_FUNCTIONS:
-        return raw
-    norm = re.sub(r"[^a-z0-9]+", "", raw.lower())
-    for fn in MAJOR_FUNCTIONS:
-        if re.sub(r"[^a-z0-9]+", "", fn.lower()) == norm:
-            return fn
-    # Also handle common shorthand like "Data, Math & IT"
-    if raw.lower() in ("it", "data", "data & it", "data and it"):
-        return "Data, Math & Information Technology"
-    if raw.lower() == "hr":
-        return "Human Resources & Talent"
-    low = f" {raw.lower()} "
-    for kw, fn in sorted(FUNCTION_KEYWORDS.items(), key=lambda kv: -len(kv[0])):
-        if re.search(rf"\b{re.escape(kw.strip())}\b", low):
-            return fn
-    for kw, fn in _CASE_SENSITIVE_FUNCTION_KEYWORDS.items():
-        if re.search(rf"\b{re.escape(kw)}\b", raw):
-            return fn
-    return raw
+# _normalize_major_function is imported from .entities above.
 
 
 def _query_normalize_functions(kwargs: dict[str, Any]) -> None:
@@ -2504,7 +2293,7 @@ class ConversationalAnalyst:
         # 0. Quick Factual Single-Entity Question (returns concise plain prose — NO forced chart/table!)
         is_quick_fact = (
             (low.startswith("how many ") or low.startswith("what is the headcount") or low.startswith("what's the headcount"))
-            and not any(k in low for k in ("compare", "breakdown", "by ", "across", "chart", "table", "trend", "plot"))
+            and not has_word(low, "compare", "breakdown", "by", "across", "chart", "table", "trend", "plot")
             and (bool(subs) or bool(depts) or role.scope_level == "sub_agency_code")
         )
         if is_quick_fact:
@@ -2623,7 +2412,7 @@ class ConversationalAnalyst:
         # 1. Semantic catalog / conceptual term definitions (prose-only, never unsolicited charts)
         is_term_def = bool(
             re.search(r"\b(what does .+ mean|what is drp|what is fevs|what is backfill|what is span of control|what does .+ stand for|define |meaning of )\b", low)
-        ) and not any(k in low for k in ("how many", "which ", "compare", "top ", "highest", "lowest", "chart", "table", "trend", "rate by", "across "))
+        ) and not has_word(low, "how many", "which", "compare", "top", "highest", "lowest", "chart", "table", "trend", "rate by", "across")
         if is_term_def:
             from .semantic import GLOSSARY_AND_FORMULAS
             term_map = [
@@ -2636,10 +2425,10 @@ class ConversationalAnalyst:
                 (("fevs", "engagement", "climate"), "fevs_climate"),
                 (("payroll", "buyout cost", "savings"), "payroll_impact"),
                 (("pay", "salary", "p90"), "pay_benchmarks"),
-                (("suppress", "privacy", "n < 5"), "small_cell_suppression"),
+                (("suppress*", "privacy", "n < 5"), "small_cell_suppression"),
                 (("driver", "ridge", "r2", "bootstrap"), "driver_model"),
             ]
-            matched_key = next((k for kws, k in term_map if any(kw in low for kw in kws)), None)
+            matched_key = next((k for kws, k in term_map if has_word(low, *kws)), None)
             if matched_key and matched_key in GLOSSARY_AND_FORMULAS:
                 entry = GLOSSARY_AND_FORMULAS[matched_key]
                 draft = f"**{entry['term']}:** {entry['meaning']}\n\n**Formula:** {entry['formula']}"
@@ -2667,7 +2456,7 @@ class ConversationalAnalyst:
                     ],
                 }
 
-        if any(p in low for p in ("what metrics", "metric catalog", "how do you define", "definition of", "what data", "what datasets", "data sources")):
+        if has_word(low, "what metrics", "metric catalog", "how do you define", "definition of", "what data", "what datasets", "data sources"):
             sem = self.engine.lookup_semantic(q)
             cat = sem["catalog"]
             lines = [
@@ -2695,7 +2484,7 @@ class ConversationalAnalyst:
             }
 
         # 2. Controlled SQL fallback
-        if low.startswith("sql:") or ("controlled sql" in low):
+        if low.startswith("sql:") or has_word(low, "controlled sql"):
             raw_sql = q.split(":", 1)[1].strip() if low.startswith("sql:") else (
                 "SELECT major_function, seniority_tier, COUNT(*) AS headcount, "
                 "ROUND(AVG(observed_ai_exposure)*100, 1) AS ai_exposure_pct "
@@ -2734,10 +2523,10 @@ class ConversationalAnalyst:
             }
 
         # 3. Bureau comparison ("diagnose IRS", "why is Census an outlier")
-        if any(k in low for k in ("diagnos", "outlier", "stands out", "average bureau", "why did ", "why is ")) and (subs or role.scope_level == "sub_agency_code"):
+        if has_word(low, "diagnos*", "outlier", "stands out", "average bureau", "why did", "why is") and (subs or role.scope_level == "sub_agency_code"):
             target_sub = subs[0] if subs else role.scope_value
             if target_sub:
-                outcome = "drp_takeup_rate" if any(k in low for k in ("drp", "deferred")) else "core_voluntary_attrition_rate"
+                outcome = "drp_takeup_rate" if has_word(low, "drp", "deferred") else "core_voluntary_attrition_rate"
                 res = self.engine.run_bureau_diagnostic(role, target_sub, outcome=outcome)
                 qspec = {"tool": "bureau_diagnostic", "visual_kind": "chart", "args": {"sub_agency_code": target_sub, "outcome": outcome}}
                 visuals = [self._build_diagnostic_chart(res, qspec)] if _result_rows(res) else []
@@ -2786,17 +2575,17 @@ class ConversationalAnalyst:
                 }
 
         # 4. Quartile comparison
-        if any(k in low for k in ("threshold", "inflection", "tipping point", "quartile", "bucket", "spike")):
-            pred = "workload_reasonable" if "workload" in low else (
+        if has_word(low, "threshold", "inflection", "tipping point", "quartile", "bucket", "spike"):
+            pred = "workload_reasonable" if has_word(low, "workload") else (
                 "span_of_control" if _asks_span_of_control(low) else (
-                    "eei_supervisors" if "supervisor" in low else (
-                        "eei_leaders_lead" if "leader" in low else (
-                            "avg_ai_exposure" if re.search(r"\b(?:ai|artificial intelligence)\b", low) else "workload_reasonable"
+                    "eei_supervisors" if has_word(low, "supervisor*") else (
+                        "eei_leaders_lead" if has_word(low, "leader*") else (
+                            "avg_ai_exposure" if has_word(low, "ai", "artificial intelligence") else "workload_reasonable"
                         )
                     )
                 )
             )
-            outcome = "drp_takeup_rate" if any(k in low for k in ("drp", "deferred")) else "core_voluntary_attrition_rate"
+            outcome = "drp_takeup_rate" if has_word(low, "drp", "deferred") else "core_voluntary_attrition_rate"
             res = self.engine.run_threshold_analysis(role, predictor=pred, outcome=outcome)
             qspec = {"tool": "threshold_analysis", "visual_kind": "chart", "args": {"predictor": pred, "outcome": outcome}}
             chart = self._build_threshold_chart(res, qspec)
@@ -2831,25 +2620,25 @@ class ConversationalAnalyst:
             }
 
         # 5. Scatter Plot across 86 matched federal bureaus
-        if any(k in low for k in ("scatter", "plot ", "versus ", "vs.") ) and (
-            any(k in low for k in ("trust", "leader", "supervisor", "engagement", "workload", "ai exposure", "intent to leave"))
+        if has_word(low, "scatter", "plot", "versus", "vs") and (
+            has_word(low, "trust", "leader*", "supervisor*", "engagement", "workload", "ai exposure", "intent to leave")
             or _asks_span_of_control(low)
-        ) and any(k in low for k in ("attrition", "quit", "drp", "deferred", "shrink", "headcount change")):
-            x_m = "workload_reasonable" if "workload" in low else (
-                "eei_supervisors" if "supervisor" in low else (
-                    "eei_leaders_lead" if ("leader" in low or "trust" in low) else (
+        ) and has_word(low, "attrition", "quit", "drp", "deferred", "shrink*", "headcount change"):
+            x_m = "workload_reasonable" if has_word(low, "workload") else (
+                "eei_supervisors" if has_word(low, "supervisor*") else (
+                    "eei_leaders_lead" if has_word(low, "leader*", "trust") else (
                         "span_of_control" if _asks_span_of_control(low) else (
-                            "intent_to_leave_pct" if "intent" in low else (
-                                "eei_overall" if "engagement" in low else (
-                                    "ai_exposure_pct" if re.search(r"\b(?:ai|artificial intelligence)\b", low) else "eei_leaders_lead"
+                            "intent_to_leave_pct" if has_word(low, "intent") else (
+                                "eei_overall" if has_word(low, "engagement") else (
+                                    "ai_exposure_pct" if has_word(low, "ai", "artificial intelligence") else "eei_leaders_lead"
                                 )
                             )
                         )
                     )
                 )
             )
-            y_m = "drp_takeup_pct" if any(k in low for k in ("drp", "deferred")) else (
-                "net_change_pct" if "headcount change" in low or "shrink" in low else "core_vol_attrition_pct"
+            y_m = "drp_takeup_pct" if has_word(low, "drp", "deferred") else (
+                "net_change_pct" if has_word(low, "headcount change", "shrink*") else "core_vol_attrition_pct"
             )
             res = self.engine.query_bureau_scatter(role, x_metric=x_m, y_metric=y_m, department_codes=depts)
             qspec = {"tool": "bureau_scatter", "visual_kind": "chart", "args": {"x_metric": x_m, "y_metric": y_m, "department_codes": depts}}
@@ -2885,15 +2674,15 @@ class ConversationalAnalyst:
             }
 
         # 6. Survey scores and workforce traits against exits
-        if any(k in low for k in ("driver", "predict", "why are people leaving", "what drives", "what drove", "explain attrition", "explain drp", "explain why", "factors best explain", "link climate", "correlat")):
-            outcome = "drp_takeup_rate" if any(k in low for k in ("drp", "deferred resignation")) else (
-                "net_headcount_change_pct" if "headcount change" in low or "shrink" in low else (
-                    "total_separation_rate" if "total separation" in low else "core_voluntary_attrition_rate"
+        if has_word(low, "driver", "predict*", "why are people leaving", "what drives", "what drove", "explain attrition", "explain drp", "explain why", "factors best explain", "link climate", "correlat*"):
+            outcome = "drp_takeup_rate" if has_word(low, "drp", "deferred resignation") else (
+                "net_headcount_change_pct" if has_word(low, "headcount change", "shrink*") else (
+                    "total_separation_rate" if has_word(low, "total separation") else "core_voluntary_attrition_rate"
                 )
             )
             quarter = "full_window"
             for qk in ("2025Q4", "2026Q1", "2026Q2", "2026Q3"):
-                if qk.lower() in low or qk[-2:].lower() in low.split():
+                if has_word(low, qk, qk[-2:], allow_plural=False):
                     quarter = qk
                     break
             d_code = depts[0] if depts else None
@@ -2946,10 +2735,10 @@ class ConversationalAnalyst:
 
         # 7. Task-Level AI Penetration + Automation vs. Augmentation (specific tasks, not function-level rollups)
         asks_task_list = (
-            any(k in low for k in ("tasks", "task statement", "specific task"))
-            or (any(k in low for k in ("automated", "augmented")) and "major function" not in low and "12 major" not in low)
+            has_word(low, "tasks", "task statement", "specific task", allow_plural=False)
+            or (has_word(low, "automated", "augmented") and not has_word(low, "major function", "12 major"))
         )
-        if asks_task_list and any(k in low for k in ("ai", "claude", "o*net", "onet", "job", "function", "work")):
+        if asks_task_list and has_word(low, "ai", "claude", "o*net", "onet", "job", "function", "work"):
             res = self.engine.query_ai_tasks(role, major_functions=funcs, department_codes=depts, sub_agency_codes=subs, limit=18)
             qspec_t = {"tool": "ai_tasks", "visual_kind": "table", "args": {"major_functions": funcs, "department_codes": depts, "sub_agency_codes": subs, "limit": 18}}
             tbl = self._build_ai_tasks_table(res, qspec_t)
@@ -2994,10 +2783,10 @@ class ConversationalAnalyst:
             }
 
         # 8. Skills, O*NET & Observed AI Task Exposure
-        if any(k in low for k in ("ai ", "ai-", "artificial intelligence", "o*net", "onet", "skills", "job zone", "complexity", "software skill", "ai exposure")):
+        if has_word(low, "ai", "artificial intelligence", "o*net", "onet", "skill", "job zone", "complexity", "software skill", "ai exposure"):
             # When comparing attrition/DRP/hiring rates between high- and low-AI-exposure roles, use the monthly AI exposure tier cut!
-            asks_ai_tier_rates = any(k in low for k in ("high-ai", "low-exposure", "low exposure", "exposure tier")) and any(
-                k in low for k in ("quit", "drp", "hiring", "attrition", "separation", "rate")
+            asks_ai_tier_rates = has_word(low, "high-ai", "low-exposure", "low exposure", "exposure tier") and has_word(
+                low, "quit", "drp", "hiring", "attrition", "separation", "rate"
             )
             if asks_ai_tier_rates:
                 res = self.engine.query_monthly_cut_attrition(role, cut_type="ai_exposure_tier", window=window, department_codes=depts, sub_agency_codes=subs)
@@ -3053,18 +2842,18 @@ class ConversationalAnalyst:
                     "followups": [],
                 }
 
-            want_sub = any(k in low for k in ("series", "sub-function", "subfunction", "occupation", "software skill"))
-            gb = "series" if want_sub else ("department" if "department" in low else "major_function")
+            want_sub = has_word(low, "series", "sub-function", "subfunction", "occupation", "software skill")
+            gb = "series" if want_sub else ("department" if has_word(low, "department") else "major_function")
             res = self.engine.query_skills_ai(role, group_by=gb, department_codes=depts, sub_agency_codes=subs, major_functions=funcs, limit=15)
             export_args = {k: v for k, v in {"group_by": gb, "departments": depts, "sub_agencies": subs, "major_functions": funcs, "limit": 15}.items() if v is not None}
             qspec_c = {"tool": "skills_ai", "visual_kind": "chart", "args": {"group_by": gb, "department_codes": depts, "sub_agency_codes": subs, "major_functions": funcs, "limit": 12}}
             qspec_t = {"tool": "skills_ai", "visual_kind": "table", "args": {"group_by": gb, "department_codes": depts, "sub_agency_codes": subs, "major_functions": funcs, "limit": 15}}
-            wants_multi_table = any(k in low for k in ("table", "automation", "augmentation", "complexity", "job zone", "quit", "drp", "hiring", "attrition"))
+            wants_multi_table = has_word(low, "table", "automation", "augmentation", "complexity", "job zone", "quit", "drp", "hiring", "attrition")
             visuals = [self._build_ai_table(res, qspec_t)] if wants_multi_table else [self._build_ai_chart(res, qspec_c)]
             top = [r for r in res["rows"] if r.get("ai_exposure_pct") is not None]
             if top:
                 hi, lo = top[0], top[-1]
-                if "automation" in low or "augmentation" in low:
+                if has_word(low, "automation", "augmentation"):
                     aug_hi = max([r for r in top if r.get("augmentation_share_pct") is not None], key=lambda r: r["augmentation_share_pct"], default=hi)
                     auto_hi = max([r for r in top if r.get("automation_share_pct") is not None], key=lambda r: r["automation_share_pct"], default=hi)
                     draft = (
@@ -3074,7 +2863,7 @@ class ConversationalAnalyst:
                         f"(**{aug_hi.get('augmentation_share_pct', 0):.1f}%**), while **{_short_name(auto_hi['name'])}** has the highest direct automation share "
                         f"(**{auto_hi.get('automation_share_pct', 0):.1f}%**)."
                     )
-                elif "complexity" in low or "job zone" in low:
+                elif has_word(low, "complexity", "job zone"):
                     cx_sorted = sorted([r for r in top if r.get("role_complexity_jz") is not None], key=lambda r: (r["role_complexity_jz"], r["ai_exposure_pct"]), reverse=True)
                     cx1 = cx_sorted[0] if cx_sorted else hi
                     cx2 = cx_sorted[1] if len(cx_sorted) > 1 else lo
@@ -3116,7 +2905,7 @@ class ConversationalAnalyst:
             }
 
         # 9. 3-Year FEVS Climate Trend (2022 -> 2023 -> 2024)
-        if any(k in low for k in ("2022", "2023", "momentum", "3-year", "three-year", "over the years", "fevs trend", "engagement trend", "climate trend")):
+        if has_word(low, "2022", "2023", "momentum", "3-year", "three-year", "over the years", "fevs trend", "engagement trend", "climate trend"):
             res = self.engine.query_fevs_history(role, department_codes=depts)
             qspec_c = {"tool": "fevs_history", "visual_kind": "chart", "args": {"department_codes": depts}}
             chart = self._build_fevs_history_chart(res, qspec_c)
@@ -3162,14 +2951,14 @@ class ConversationalAnalyst:
             }
 
         # 10a. DRP & Workforce Payroll Impact / Cost Savings (governed pay policy!)
-        if any(k in low for k in ("payroll", "cost saving", "cost savings", "save", "savings", "buyout cost", "budget", "how much money", "dollar")):
-            gb = "major_function" if (role.scope_level == "sub_agency_code" or "function" in low or funcs) else (
-                "sub_agency" if (subs or depts or "bureau" in low or "sub-agency" in low) else "department"
+        if has_word(low, "payroll", "cost saving", "save", "saving", "buyout cost", "budget", "how much money", "dollar"):
+            gb = "major_function" if (role.scope_level == "sub_agency_code" or has_word(low, "function") or funcs) else (
+                "sub_agency" if (subs or depts or has_word(low, "bureau", "sub-agency")) else "department"
             )
             res = self.engine.query_payroll_impact(
                 role, group_by=gb, window=window, department_codes=depts, sub_agency_codes=subs, major_functions=funcs, limit=15
             )
-            mode = "active_payroll_delta" if any(k in low for k in ("active payroll", "total payroll", "payroll change", "payroll shift")) else "drp_payroll"
+            mode = "active_payroll_delta" if has_word(low, "active payroll", "total payroll", "payroll change", "payroll shift") else "drp_payroll"
             qspec_c = {
                 "tool": "payroll_impact",
                 "visual_kind": "chart",
@@ -3261,25 +3050,25 @@ class ConversationalAnalyst:
             }
 
         # 10. Compensation & Pay Benchmarks (triggers live AccessDenied for noaa_manager!)
-        if any(k in low for k in ("pay", "salary", "salaries", "compensation", "comp ", "compression", "locality", "wage", "progression", "pay band")):
+        if has_word(low, "pay", "salary", "salaries", "compensation", "comp", "compression", "locality", "wage", "progression", "pay band") and not has_word(low, "pay satisfaction"):
             cut_by = "department"
-            if "tenure" in low or "progression" in low:
+            if has_word(low, "tenure", "progression"):
                 cut_by = "tenure_band"
-            elif "locality" in low or "metro" in low or "geographic" in low:
+            elif has_word(low, "locality", "metro", "geographic"):
                 cut_by = "locality_pay_area"
-            elif "state" in low:
+            elif has_word(low, "state"):
                 cut_by = "duty_state"
-            elif "senior" in low or "grade" in low:
+            elif has_word(low, "senior*", "grade"):
                 cut_by = "seniority_tier"
-            elif "function" in low:
+            elif has_word(low, "function"):
                 cut_by = "major_function"
-            elif subs or depts or "bureau" in low or "sub-agency" in low or "commerce" in low:
+            elif subs or depts or has_word(low, "bureau", "sub-agency", "commerce"):
                 cut_by = "sub_agency"
 
             res = self.engine.query_pay_analysis(role, cut_by=cut_by, department_codes=depts, sub_agency_codes=subs, limit=15)
             qspec_c = {"tool": "pay_analysis", "visual_kind": "chart", "args": {"cut_by": cut_by, "department_codes": depts, "sub_agency_codes": subs, "limit": 12}}
             qspec_t = {"tool": "pay_analysis", "visual_kind": "table", "args": {"cut_by": cut_by, "department_codes": depts, "sub_agency_codes": subs, "limit": 15}}
-            wants_pay_table = any(k in low for k in ("table", "90th", "p90", "p25", "spread", "compression", "percentile"))
+            wants_pay_table = has_word(low, "table", "90th", "p90", "p25", "spread", "compression", "percentile")
             visuals = [self._build_pay_table(res, qspec_t)] if wants_pay_table else [self._build_pay_chart(res, qspec_c)]
             valid = [r for r in res["rows"] if r.get("pay_median")]
             if valid:
@@ -3318,15 +3107,15 @@ class ConversationalAnalyst:
             }
 
         # 11. 2024 FEVS Climate Scorecard
-        if any(k in low for k in ("fevs", "engagement", "survey", "climate", "culture", "leadership trust", "leaders lead", "supervisor effectiveness", "supervisor score", "supervisor rating", "workload", "burnout", "satisfaction", "intent to leave", "morale", "innovation", "learning")):
-            cut_dim = "supervisory_tier" if ("supervisor" in low and ("vs" in low or "by" in low or "compared" in low)) else (
-                "tenure_band" if re.search(r"\btenure\b", low) else ("age_group" if re.search(r"\bage\b", low) else None)
+        if has_word(low, "fevs", "engagement", "survey", "climate", "culture", "leadership trust", "leaders lead", "supervisor effectiveness", "supervisor score", "supervisor rating", "workload", "burnout", "satisfaction", "intent to leave", "morale", "innovation", "learning"):
+            cut_dim = "supervisory_tier" if (has_word(low, "supervisor*") and has_word(low, "vs", "versus", "by", "compared")) else (
+                "tenure_band" if has_word(low, "tenure") else ("age_group" if has_word(low, "age") else None)
             )
-            level = "cut" if cut_dim else ("sub_agency" if (subs or depts or "bureau" in low or role.scope_level == "sub_agency_code") else "department")
+            level = "cut" if cut_dim else ("sub_agency" if (subs or depts or has_word(low, "bureau") or role.scope_level == "sub_agency_code") else "department")
             res = self.engine.query_fevs_climate(role, level=level, cut_dimension=cut_dim, department_codes=depts, sub_agency_codes=subs, limit=15)
             qspec_c = {"tool": "fevs_climate", "visual_kind": "chart", "args": {"level": level, "cut_dimension": cut_dim, "department_codes": depts, "sub_agency_codes": subs, "limit": 12}}
             qspec_t = {"tool": "fevs_climate", "visual_kind": "table", "args": {"level": level, "cut_dimension": cut_dim, "department_codes": depts, "sub_agency_codes": subs, "limit": 15}}
-            visuals = [self._build_fevs_table(res, qspec_t)] if "table" in low else [self._build_fevs_chart(res, qspec_c)]
+            visuals = [self._build_fevs_table(res, qspec_t)] if has_word(low, "table") else [self._build_fevs_chart(res, qspec_c)]
             rows = res["rows"]
             if rows:
                 hi, lo = rows[0], rows[-1]
@@ -3364,10 +3153,10 @@ class ConversationalAnalyst:
 
         # 12. Restructuring Impact & Talent Drain
         if (
-            any(k in low for k in ("restructur", "talent drain", "hardest hit", "hollow", "disproportionate"))
-            or (any(k in low for k in ("shrink", "contraction")) and "backfill" not in low)
+            has_word(low, "restructur*", "talent drain", "hardest hit", "hollow*", "disproportionate*")
+            or (has_word(low, "shrink*", "contraction") and not has_word(low, "backfill*"))
         ):
-            r_sort = "stem_drain_ratio" if "stem" in low else ("senior_drain_ratio" if "senior" in low else "restructuring_impact_score")
+            r_sort = "stem_drain_ratio" if has_word(low, "stem") else ("senior_drain_ratio" if has_word(low, "senior*") else "restructuring_impact_score")
             res = self.engine.query_restructuring_impact(role, department_codes=depts, sub_agency_codes=subs, sort_by=r_sort, limit=15)
             qspec_t = {"tool": "restructuring_impact", "visual_kind": "table", "args": {"department_codes": depts, "sub_agency_codes": subs, "sort_by": r_sort, "limit": 15}}
             tbl = self._build_restructuring_table(res, qspec_t)
@@ -3409,13 +3198,13 @@ class ConversationalAnalyst:
             }
 
         # 13. Monthly Trend over time (single scope OR multi-department monthly series!)
-        if any(k in low for k in ("trend", "over time", "monthly", "month by month", "timeline", "trajectory")):
-            multi_dept_ask = bool(not depts and not subs and role.scope_level == "enterprise" and any(k in low for k in ("across departments", "by department", "compare departments")))
+        if has_word(low, "trend", "over time", "monthly", "month by month", "timeline", "trajectory"):
+            multi_dept_ask = bool(not depts and not subs and role.scope_level == "enterprise" and has_word(low, "across departments", "by department", "compare departments"))
             trend_depts = list(DEPARTMENTS_META) if multi_dept_ask else depts
             res = self.engine.query_monthly_trend(role, window=window, department_codes=trend_depts, sub_agency_codes=subs, major_functions=funcs)
             rows = res["rows"]
-            asks_hc = "headcount" in low and not any(k in low for k in ("attrition", "quit", "drp", "deferred", "separation", "hiring", "hire"))
-            asks_hires_vs_seps = any(k in low for k in ("hiring", "hire", "hires")) and any(k in low for k in ("separation", "exit", "attrition"))
+            asks_hc = has_word(low, "headcount") and not has_word(low, "attrition", "quit", "drp", "deferred", "separation", "hiring", "hire")
+            asks_hires_vs_seps = has_word(low, "hiring", "hire") and has_word(low, "separation", "exit", "attrition")
             if multi_dept_ask or (trend_depts and len(trend_depts) >= 2):
                 y_col = "headcount" if asks_hc else "monthly_sep_rate_pct"
                 y_unit = "count" if asks_hc else "pct"
@@ -3527,8 +3316,8 @@ class ConversationalAnalyst:
 
         # 14. Multi-Cut Attrition across arbitrary time windows (driven from registry.MONTHLY_CUT_DIMENSIONS)
         monthly_cut_map = {kw: d.column for d in MONTHLY_CUT_DIMENSIONS for kw in d.keywords}
-        matched_mc = next((ct for kw, ct in monthly_cut_map.items() if re.search(rf"\b{re.escape(kw)}s?\b", low)), None)
-        if matched_mc and any(k in low for k in ("attrition", "quit", "drp", "deferred", "hiring", "backfill", "separation", "retention")):
+        matched_mc = next((ct for kw, ct in monthly_cut_map.items() if has_word(low, kw)), None)
+        if matched_mc and has_word(low, "attrition", "quit", "drp", "deferred", "hiring", "backfill", "separation", "retention"):
             res = self.engine.query_monthly_cut_attrition(role, cut_type=matched_mc, window=window, department_codes=depts, sub_agency_codes=subs)
             qspec_c = {"tool": "monthly_cut_attrition", "visual_kind": "chart", "args": {"cut_type": matched_mc, "window": window, "department_codes": depts, "sub_agency_codes": subs}}
             chart = self._build_cut_attrition_chart(res, qspec_c)
@@ -3569,8 +3358,8 @@ class ConversationalAnalyst:
 
         # 15. Non-sensitive snapshot cuts (driven from registry.SNAPSHOT_CUT_DIMENSIONS)
         cut_keywords = {kw: d.column for d in SNAPSHOT_CUT_DIMENSIONS for kw in d.keywords}
-        matched_dim = next((dim for kw, dim in cut_keywords.items() if re.search(rf"\b{re.escape(kw)}s?\b", low)), None)
-        if matched_dim and not any(k in low for k in ("attrition", "drp", "quit", "hiring", "backfill", "separation")) and not _asks_span_of_control(low):
+        matched_dim = next((dim for kw, dim in cut_keywords.items() if has_word(low, kw)), None)
+        if matched_dim and not has_word(low, "attrition", "drp", "quit", "hiring", "backfill", "separation") and not _asks_span_of_control(low):
             res = self.engine.query_snapshot_cut(role, dimension=matched_dim, department_codes=depts, sub_agency_codes=subs)
             qspec_c = {"tool": "snapshot_cut", "visual_kind": "chart", "args": {"dimension": matched_dim, "department_codes": depts, "sub_agency_codes": subs}}
             chart = self._build_cut_chart(res, qspec_c)
@@ -3605,24 +3394,26 @@ class ConversationalAnalyst:
         gb = "department"
         if role.scope_level == "sub_agency_code":
             gb = "major_function"
-        elif "function" in low or funcs:
+        elif has_word(low, "function") or funcs:
             gb = "major_function"
-        elif subs or depts or "bureau" in low or "sub-agency" in low:
+        elif subs or depts or has_word(low, "bureau", "sub-agency"):
             gb = "sub_agency"
 
         chart_mode = "drp_vs_quit"
         sort_by = "drp_takeup_pct"
-        asks_exits_channel = any(k in low for k in (
-            "by reason", "stacked", "breakdown of separation", "separation mix", "all separation",
-            "laid off", "layoff", "layoffs", "rif", "involuntary", "retired", "left the workforce",
-            "left ", "departed", "departures", "total separation",
-        ))
-        asks_any_workforce = any(k in low for k in (
+        asks_exits_channel = has_word(
+            low,
+            "by reason", "stacked", "breakdown of separation", "breakdown of separations", "separation mix",
+            "all separation", "all separations", "laid off", "layoff", "rif", "involuntary", "retired",
+            "left the workforce", "left", "departed", "departure", "total separation", "total separations",
+        )
+        asks_any_workforce = has_word(
+            low,
             "headcount", "employee", "workforce", "staff", "drp", "deferred", "quit", "attrition",
-            "separation", "hire", "hiring", "backfill", "manager", "supervisor", "retire",
-            "bureau", "department", "function", "agency", "agencies", "growth", "shrink", "overview",
+            "separation", "hire", "hiring", "backfill", "manager", "supervisor", "retir*",
+            "bureau", "department", "function", "agency", "agencies", "growth", "shrink*", "overview",
             "summary", "size", "shift", "change", "largest", "biggest", "turnover",
-        )) or _asks_span_of_control(low) or asks_exits_channel or bool(depts or subs or funcs)
+        ) or _asks_span_of_control(low) or asks_exits_channel or bool(depts or subs or funcs)
 
         if not asks_any_workforce:
             return {
@@ -3654,32 +3445,32 @@ class ConversationalAnalyst:
 
         positive_only = False
         sort_order = None
-        if asks_exits_channel and not any(k in low for k in ("backfill", "hiring", "hire")):
+        if asks_exits_channel and not has_word(low, "backfill*", "hiring", "hire"):
             chart_mode = "stacked_seps"
             sort_by = "total_sep_rate_pct"
-        elif "positive" in low and any(k in low for k in ("growth", "net headcount", "grew")):
+        elif has_word(low, "positive") and has_word(low, "growth", "net headcount", "grew"):
             chart_mode = "headcount_change"
             sort_by = "net_change_pct"
             sort_order = "desc"
             positive_only = True
-        elif _asks_span_of_control(low) or any(k in low for k in ("leadership layer", "supervisor ratio")):
+        elif _asks_span_of_control(low) or has_word(low, "leadership layer", "supervisor ratio"):
             chart_mode = "span_of_control"
             sort_by = "span_of_control"
-        elif "backfill" in low:
+        elif has_word(low, "backfill*"):
             chart_mode = "backfill_ratio"
             sort_by = "backfill_ratio"
-        elif any(k in low for k in ("hiring", "hire", "replacement", "pathway", "intern", "growth")):
+        elif has_word(low, "hiring", "hire", "replacement", "pathway", "intern", "growth"):
             chart_mode = "hiring_vs_seps"
             sort_by = "hiring_rate_pct"
-        elif any(k in low for k in ("retirement risk", "retirement-risk", "retirement-eligible", "retirement eligible", "retiring soon")):
+        elif has_word(low, "retirement risk", "retirement-risk", "retirement-eligible", "retirement eligible", "retiring soon"):
             chart_mode = "retirement_risk"
             sort_by = "retirement_risk_pct"
-        elif any(k in low for k in ("headcount", "size", "overview", "summary", "how many", "employees", "workforce", "staff")) and not any(
-            k in low for k in ("drp", "deferred", "quit", "attrition", "separation", "buyout")
+        elif has_word(low, "headcount", "size", "overview", "summary", "how many", "employee", "workforce", "staff") and not has_word(
+            low, "drp", "deferred", "quit", "attrition", "separation", "buyout"
         ):
             chart_mode = "headcount_change"
             sort_by = "headcount"
-        elif "quit" in low and "drp" not in low and "deferred" not in low:
+        elif has_word(low, "quit") and not has_word(low, "drp", "deferred"):
             sort_by = "core_vol_attrition_pct"
 
         res = self.engine.query_workforce_summary(
@@ -3699,7 +3490,7 @@ class ConversationalAnalyst:
         }
         explicit_table = bool(re.search(r"\b(table|tabular)\b", low))
         explicit_chart = bool(re.search(r"\b(chart|plot|graph|visual|visualize|scatter|bar|line)\b", low))
-        asks_pathways = any(k in low for k in ("pathway", "early-career", "early career"))
+        asks_pathways = has_word(low, "pathway", "early-career", "early career")
         visuals = []
         if explicit_chart:
             visuals.append(self._build_summary_chart(res, chart_mode, qspec_c))
@@ -3804,7 +3595,7 @@ class ConversationalAnalyst:
                     f"{scope_lead}, active headcount moved from **{_fmt_int(tot_start)}** in {start_lbl} "
                     f"to **{_fmt_int(tot_hc)}** in {end_lbl} — {delta_phrase}.{mover_sentence}"
                 )
-                asks_exits = any(k in low for k in ("drp", "deferred", "quit", "attrition", "separation", "buyout"))
+                asks_exits = has_word(low, "drp", "deferred", "quit", "attrition", "separation", "buyout")
                 if asks_exits:
                     draft += (
                         f"\n\nOver the {w_label} activity window, these shifts occurred alongside **{_fmt_int(tot_drp)}** Deferred Resignation Program (DRP) buyout exits "
@@ -3834,14 +3625,14 @@ class ConversationalAnalyst:
                 tot_seps = scope_totals["total_seps"]
                 tot_ret = scope_totals["total_core_retirements"]
                 tot_rif = scope_totals["total_involuntary_rif"]
-                if any(k in low for k in ("laid off", "layoff", "layoffs", "rif", "involuntary")):
+                if has_word(low, "laid off", "layoff", "rif", "involuntary"):
                     most = (res.get("highest") or {}).get("reductions_in_force")
                     lead_txt = (
                         f"Over **{res['window_label']}**, **{_fmt_int(scope_totals['total_reductions_in_force'])} employees** were laid off in a reduction in force. "
                         + (f"{_short_name(most['name'])} had the most, **{most['value']:,}**. " if most else "") +
                         f"All involuntary exits, which are mostly terminations and expired appointments, come to **{_fmt_int(tot_rif)}** "
                         f"(out of **{_fmt_int(tot_seps)}** total separations).")
-                elif "retired" in low:
+                elif has_word(low, "retired"):
                     lead_txt = f"Over **{res['window_label']}**, **{_fmt_int(tot_ret)} employees** exited via regular core retirement (separate from **{_fmt_int(tot_drp)}** DRP exits and **{_fmt_int(tot_seps)}** total separations)."
                 else:
                     lead_txt = f"Over **{res['window_label']}**, **{_fmt_int(tot_seps)} employees** left across these tracked units (**{_fmt_int(tot_drp)}** DRP, **{_fmt_int(tot_quits)}** core voluntary quits, **{_fmt_int(tot_ret)}** core retirements, **{_fmt_int(tot_rif)}** involuntary/RIF)."
@@ -3864,7 +3655,7 @@ class ConversationalAnalyst:
                 )
             if res["pay_redacted"]:
                 draft += " Compensation values are redacted under your current Manager role."
-            shows_flow = any(k in low for k in ("hire", "hiring", "backfill", "separation", "exit", "left "))
+            shows_flow = has_word(low, "hire", "hiring", "backfill", "separation", "exit", "left")
             if shows_flow and scope_totals.get("reconciliation"):
                 draft += f"\n\n{scope_totals['reconciliation']}"
         else:

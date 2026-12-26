@@ -233,3 +233,35 @@ def test_ci_visitor_cookie_isolation_and_audit_chain(synthetic_app_bundle, monke
     # Audit log chain across all tests must verify cleanly
     ok, count = verify_chain(audit_log)
     assert ok is True and count > 0
+
+
+def test_ci_zero_naive_substring_in_low_checks_and_trap_regressions(client: TestClient) -> None:
+    """Permanently kill the naive substring matching bug class in chat.py."""
+    from people_mcp.analytics.entities import has_word
+
+    chat_src = Path(__file__).resolve().parent.parent / "people_mcp" / "analytics" / "chat.py"
+    raw_matches = [ln for ln in chat_src.read_text(encoding="utf-8").splitlines() if "in low" in ln]
+    assert raw_matches == [], f"Naive 'in low' substring checks found in chat.py: {raw_matches[:5]}"
+
+    # Classic substring collisions must NEVER match
+    assert not has_word("steepest percentage headcount drop", "age")
+    assert not has_word("please verify and clarify the tariff impact", "rif")
+    assert not has_word("explain the main detail of training", "ai")
+    assert not has_word("quite high equity across bureaus", "quit")
+    assert not has_word("stated in the statement", "state")
+    assert not has_word("determine long-running system trends", "term", "stem")
+    assert not has_word("my saved chats", "save")
+    # Real word & plural matches still work
+    assert has_word("How many supervisors are there?", "supervisor")
+    assert has_word("Break down active workforce by age", "age")
+    assert has_word("Which bureaus had the most RIFs?", "rif")
+
+    # End-to-end check: "pay satisfaction" routes to FEVS climate (NOT pay_analysis 403 for noaa_manager!)
+    r_sat = client.post(
+        "/api/chat",
+        json={"role_id": "noaa_manager", "message": "How did NOAA score on pay satisfaction in the 2024 survey?"},
+    )
+    assert r_sat.status_code == 200
+    assert not r_sat.json()["access_denied"]
+    assert "survey" in r_sat.json()["answer_markdown"].lower() or "engagement" in r_sat.json()["answer_markdown"].lower()
+
