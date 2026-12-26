@@ -8,6 +8,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import sys
@@ -143,6 +144,12 @@ def create_app(
     auth_cfg = auth_config if auth_config is not None else AuthConfig.from_env()
     oidc = authenticator if authenticator is not None else (OIDCAuthenticator(auth_cfg) if auth_cfg.enabled else None)
 
+    class _NoCacheStaticFiles(StaticFiles):
+        async def get_response(self, path: str, scope) -> Response:
+            resp = await super().get_response(path, scope)
+            resp.headers["Cache-Control"] = "no-cache"
+            return resp
+
     def _is_https(request: Request) -> bool:
         return (
             request.url.scheme == "https"
@@ -156,8 +163,25 @@ def create_app(
         host = request.headers.get("host") or request.url.netloc
         return f"{scheme}://{host}/auth/callback"
 
+    def _asset_version() -> str:
+        h = hashlib.sha256()
+        for fname in ("styles.css", "app.js", "charts.js"):
+            p = WEB_DIR / fname
+            if p.exists():
+                h.update(p.read_bytes())
+        return h.hexdigest()[:10]
+
+    asset_v = _asset_version()
+
     async def index(_request: Request):
-        return FileResponse(WEB_DIR / "index.html")
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        html = html.replace('href="static/styles.css"', f'href="static/styles.css?v={asset_v}"')
+        html = html.replace('src="static/app.js"', f'src="static/app.js?v={asset_v}"')
+        return Response(
+            content=html,
+            media_type="text/html; charset=utf-8",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 
     async def privacy(_request: Request):
         html = """<!DOCTYPE html>
@@ -644,7 +668,7 @@ def create_app(
         Route("/api/pins/refresh", refresh_pins, methods=["POST"]),
         Route("/api/pins/reorder", reorder_pins, methods=["POST"]),
         Route("/api/pins/{pin_id:str}", remove_pin, methods=["DELETE"]),
-        Mount("/static", app=StaticFiles(directory=str(WEB_DIR)), name="static"),
+        Mount("/static", app=_NoCacheStaticFiles(directory=str(WEB_DIR)), name="static"),
     ]
     async def denied(_request: Request, exc: Exception):
         return JSONResponse({"error": str(exc), "access_denied": True}, status_code=403)
