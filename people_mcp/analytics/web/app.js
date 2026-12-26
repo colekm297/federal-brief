@@ -65,6 +65,7 @@ const els = {
   dashboardEmpty: $("dashboard-empty"),
   dashboardGrid: $("dashboard-grid"),
   gotoChatBtn: $("goto-chat-btn"),
+  guideToggle: $("guide-toggle"),
   historyToggle: $("history-toggle"),
   historyPanel: $("history-panel"),
   historyClose: $("history-close"),
@@ -94,6 +95,16 @@ const els = {
   drawerTitle: $("drawer-title"),
   drawerBody: $("drawer-body"),
   drawerClose: $("drawer-close"),
+  tourLayer: $("tour-layer"),
+  tourScrim: $("tour-scrim"),
+  tourRing: $("tour-ring"),
+  tourCard: $("tour-card"),
+  tourStep: $("tour-step"),
+  tourTitle: $("tour-title"),
+  tourBody: $("tour-body"),
+  tourPrev: $("tour-prev"),
+  tourNext: $("tour-next"),
+  tourClose: $("tour-close"),
   tooltip: $("chart-tooltip"),
 };
 
@@ -727,6 +738,186 @@ function openMetricsDrawer(trigger) {
     els.drawerBody.appendChild(sectionEl);
   });
   showDrawer("Metrics", trigger);
+}
+
+/* ---------- Guide Drawer & 4-Stop Opt-In Spotlight Tour ---------- */
+
+const GUIDE_SECTIONS = [
+  {
+    title: "Real public data, stated caveats",
+    copy: "1.18M active federal employees across 7 cabinet departments (14 monthly OPM snapshots, Aug 2025 to Sep 2026), 1.3M weighted FEVS survey responses, O*NET 31.1 skills, and the Anthropic Economic Index. Every answer states exact date windows and OPM source-file gaps.",
+    cta: "Try: Steepest headcount drop",
+    roleId: "enterprise_analyst",
+    prompt: "Which department had the steepest percentage headcount drop?",
+  },
+  {
+    title: "Server-enforced roles & pay redaction",
+    copy: "Access rules run in bound SQL predicates and rewritten views before any row reaches the language model. Demo roles are selectable in the header with no sign-in so you can verify enforcement live; in production the role comes from SSO.",
+    cta: "Try: NOAA Manager pay refusal",
+    roleId: "noaa_manager",
+    prompt: "What is the median annual pay at NOAA?",
+  },
+  {
+    title: "Small-group privacy (n < 5) & prose checks",
+    copy: "Any count, rate, or pay figure backed by 1 to 4 people is hidden—plus a second cell when only one is hidden so totals cannot be subtracted back. Before prose is shown, a deterministic verifier checks its figures, rankings, and dates against the query tables.",
+    cta: "Try: NOAA work schedules (n < 5)",
+    roleId: "noaa_manager",
+    prompt: "Break down NOAA headcount by work schedule.",
+  },
+  {
+    title: "Honest out-of-sample modeling",
+    copy: "Bureau factor models must pass three held-out checks (40x 5-fold cross-validation, dropping the most extreme bureau, and unseen departments) before listing drivers. When a model fails to beat guessing the average, the app says so plainly.",
+    cta: "Try: What predicts voluntary quits?",
+    roleId: "enterprise_analyst",
+    prompt: "What 2024 survey scores predict voluntary quit rates across federal bureaus?",
+  },
+];
+
+let tourIdx = -1;
+let tourReturn = null;
+
+function tourSteps() {
+  const picksEl = els.body.classList.contains("is-compact") ? els.chatContext?.querySelector("#picks-ctx") : $("picks-open");
+  return [
+    {
+      target: () => picksEl || els.roleSelect,
+      title: "Switch demo roles & time periods",
+      body: "Try Enterprise Analyst (all 7 departments + pay), HRBP (Census only + pay), or Manager (NOAA only, pay redacted in SQL). Every query and CSV obeys the active role.",
+    },
+    {
+      target: () => els.composerForm,
+      title: "Ask anything or browse 34 vetted prompts",
+      body: "Ask a plain-English question, follow up in conversation, dictate by voice, or open the Prompt library. Every answer is checked against its query tables before display.",
+    },
+    {
+      target: () => els.filterToggle,
+      title: "Slice with Filters & inspect calculations",
+      body: "Narrow answers by time window, department, job function, or workforce cut. Every answer also includes a How this was calculated drawer and governed CSV download.",
+    },
+    {
+      target: () => els.tabBtns.find((b) => b.dataset.tab === "dashboard") || els.seg,
+      title: "Pin charts, then switch roles",
+      body: "Pin any chart or table to the Dashboard tab. Switch to Manager (NOAA) and watch restricted pay or cross-agency pins fail closed automatically.",
+    },
+  ];
+}
+
+function positionTour() {
+  if (tourIdx < 0 || !els.tourLayer || els.tourLayer.hidden) return;
+  const steps = tourSteps();
+  const step = steps[tourIdx];
+  const el = step?.target?.();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const card = els.tourCard;
+  const ring = els.tourRing;
+  if (!el) {
+    ring.style.display = "none";
+    card.style.left = `${Math.max(12, Math.round((vw - card.offsetWidth) / 2))}px`;
+    card.style.top = `${Math.max(12, Math.round((vh - card.offsetHeight) / 2))}px`;
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  const pad = 6;
+  ring.style.display = "block";
+  ring.style.left = `${Math.max(4, Math.round(rect.left - pad))}px`;
+  ring.style.top = `${Math.max(4, Math.round(rect.top - pad))}px`;
+  ring.style.width = `${Math.min(vw - 8, Math.round(rect.width + pad * 2))}px`;
+  ring.style.height = `${Math.round(rect.height + pad * 2)}px`;
+
+  const cw = card.offsetWidth || 340;
+  const ch = card.offsetHeight || 200;
+  let left = Math.round(rect.left + rect.width / 2 - cw / 2);
+  left = Math.max(12, Math.min(vw - cw - 12, left));
+  const below = rect.bottom + 16;
+  const above = rect.top - ch - 16;
+  let top = below + ch <= vh - 12 ? below : (above >= 12 ? above : Math.max(12, vh - ch - 12));
+  card.style.left = `${left}px`;
+  card.style.top = `${Math.round(top)}px`;
+}
+
+function renderTourStep() {
+  const steps = tourSteps();
+  if (tourIdx < 0 || tourIdx >= steps.length) {
+    closeTour();
+    return;
+  }
+  const step = steps[tourIdx];
+  els.tourStep.textContent = `${tourIdx + 1} / ${steps.length}`;
+  els.tourTitle.textContent = step.title;
+  els.tourBody.textContent = step.body;
+  els.tourPrev.disabled = tourIdx === 0;
+  els.tourNext.textContent = tourIdx === steps.length - 1 ? "Done" : "Next";
+  els.tourLayer.hidden = false;
+  requestAnimationFrame(() => {
+    positionTour();
+    els.tourNext.focus({ preventScroll: true });
+  });
+}
+
+function startTour(trigger) {
+  tourReturn = trigger || null;
+  closeDrawer();
+  closeLibrary();
+  closePanels();
+  if (state.tab !== "chat") switchTab("chat");
+  tourIdx = 0;
+  renderTourStep();
+}
+
+function closeTour() {
+  if (tourIdx < 0) return;
+  tourIdx = -1;
+  if (els.tourLayer) els.tourLayer.hidden = true;
+  if (tourReturn && document.contains(tourReturn)) tourReturn.focus({ preventScroll: true });
+  tourReturn = null;
+}
+
+function openGuideDrawer(trigger) {
+  els.drawerBody.innerHTML = "";
+  const intro = document.createElement("p");
+  intro.className = "guide-intro";
+  intro.textContent = "The Federal Brief lets you explore real U.S. federal workforce data in plain English while enforcing access control, privacy suppression, and statistical checks in deterministic server code.";
+  els.drawerBody.appendChild(intro);
+
+  const tourBtn = document.createElement("button");
+  tourBtn.type = "button";
+  tourBtn.className = "guide-tour-cta";
+  tourBtn.id = "guide-start-tour";
+  tourBtn.innerHTML = `${icon("i-go", "ic ic-sm")}<span>Take a 30-second tour</span>`;
+  tourBtn.addEventListener("click", () => startTour(els.guideToggle));
+  els.drawerBody.appendChild(tourBtn);
+
+  GUIDE_SECTIONS.forEach((sec) => {
+    const card = document.createElement("section");
+    card.className = "guide-card";
+    const h = document.createElement("h3");
+    h.className = "guide-card-head";
+    h.textContent = sec.title;
+    const p = document.createElement("p");
+    p.className = "guide-card-copy";
+    p.textContent = sec.copy;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "guide-try";
+    btn.innerHTML = `${icon("i-go", "ic ic-sm")}<span>${escapeHtml(sec.cta)}</span>`;
+    btn.addEventListener("click", () => {
+      drawerReturn = null;
+      closeDrawer();
+      switchTab("chat");
+      if (sec.roleId && state.roleId !== sec.roleId) applyRoleChange(sec.roleId);
+      sendMessage(sec.prompt);
+    });
+    card.append(h, p, btn);
+    els.drawerBody.appendChild(card);
+  });
+
+  const credit = document.createElement("p");
+  credit.className = "guide-credit";
+  credit.textContent = "Independent portfolio project by Cole Monroe using public-domain OPM EHRI & FEVS data, O*NET 31.1 (USDOL/ETA, CC BY 4.0), and the Anthropic Economic Index (CC BY 4.0). Not affiliated with or endorsed by OPM or the U.S. government.";
+  els.drawerBody.appendChild(credit);
+
+  showDrawer("Guide", trigger);
 }
 
 function section(title, html) {
@@ -1980,6 +2171,21 @@ async function boot() {
     }
   });
 
+  if (els.guideToggle) {
+    els.guideToggle.addEventListener("click", () => {
+      els.composerInput.blur();
+      openGuideDrawer(els.guideToggle);
+    });
+  }
+  if (els.tourClose) els.tourClose.addEventListener("click", closeTour);
+  if (els.tourScrim) els.tourScrim.addEventListener("click", closeTour);
+  if (els.tourPrev) els.tourPrev.addEventListener("click", () => {
+    if (tourIdx > 0) { tourIdx -= 1; renderTourStep(); }
+  });
+  if (els.tourNext) els.tourNext.addEventListener("click", () => {
+    if (tourIdx < tourSteps().length - 1) { tourIdx += 1; renderTourStep(); }
+    else closeTour();
+  });
   els.historyToggle.addEventListener("click", () => togglePanel("left"));
   els.historyClose.addEventListener("click", () => togglePanel("left", false));
   els.filterToggle.addEventListener("click", () => togglePanel("right"));
@@ -2056,7 +2262,8 @@ async function boot() {
       }
     }
     if (e.key !== "Escape") return;
-    if (els.library.classList.contains("is-open")) {
+    if (tourIdx >= 0) closeTour();
+    else if (els.library.classList.contains("is-open")) {
       if (document.activeElement === els.librarySearch && els.librarySearch.value) {
         els.librarySearch.value = "";
         paintLibrary();
@@ -2084,6 +2291,7 @@ async function boot() {
     paintPanels();
     syncTrayHeight();
     syncTurnPager();
+    positionTour();
   });
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncTrayHeight).observe(els.tray);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeSeg);

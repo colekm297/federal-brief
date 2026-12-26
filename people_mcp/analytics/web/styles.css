@@ -1899,13 +1899,15 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
   }
 }
 
-/* Fit the masthead with the badge present and retain 44px icon buttons. */
+/* Fit the masthead with the badge present and retain 44px tap targets. */
 @media (max-width: 450px) {
+  .bar { padding-inline: 10px; }
   .bar-in { gap: 4px; }
   .seg { gap: 0; }
   .tab-btn { padding-inline: 5px; gap: 4px; }
   .tab-btn.is-active::after { left: 4px; right: 4px; }
   .utilities { gap: 0; }
+  .util-btn { width: 38px; min-height: var(--tap); padding: 0; }
   .composer-row { gap: 2px; }
   .library-box-btn { padding-inline: 5px; }
   .metrics-btn, .mic-btn, .ask-btn { flex-shrink: 0; }
@@ -1924,4 +1926,204 @@ body:has(.panel-scrim.is-open, .scrim.is-open) { overflow: hidden; }
 .is-compact .turn-footer, .is-compact .visual-card {
   scroll-margin-top: calc(82px + env(safe-area-inset-top, 0px));
   scroll-margin-bottom: calc(var(--tray-h) + 12px);
+}
+
+/* ---------- Opening Attribution Line ---------- */
+
+.site-credit {
+  margin: 12px 2px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-muted, #4f5d6b);
+}
+
+.is-compact .site-credit {
+  display: none;
+}
+
+/* ---------- Guide Drawer Content ---------- */
+
+.guide-intro {
+  margin: 0 0 14px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.guide-tour-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 10px 16px;
+  margin-bottom: 18px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guide-tour-cta:hover {
+  filter: brightness(0.95);
+}
+
+.guide-card {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.guide-card-head {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.guide-card-copy {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.guide-try {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: var(--radius);
+  background: var(--navy-tint);
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guide-try:hover {
+  background: var(--navy-wash);
+  color: var(--ink);
+}
+
+.guide-credit {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 2px double var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-muted, #4f5d6b);
+}
+
+/* ---------- Opt-in 4-Stop Spotlight Tour ---------- */
+
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
+.tour-layer[hidden] {
+  display: none;
+}
+
+.tour-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgb(14 31 48 / 0.42);
+}
+
+.tour-ring {
+  position: fixed;
+  z-index: 81;
+  border-radius: var(--radius);
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px rgb(250 248 241 / 0.92);
+  pointer-events: none;
+  transition: top 200ms var(--ease-out), left 200ms var(--ease-out), width 200ms var(--ease-out), height 200ms var(--ease-out);
+}
+
+.tour-card {
+  position: fixed;
+  z-index: 82;
+  width: min(360px, calc(100vw - 24px));
+  padding: 16px 18px 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 18px 42px rgb(14 31 48 / 0.24);
+}
+
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.tour-step {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.tour-title {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.tour-body {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-btn-ghost,
+.tour-btn-primary {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tour-btn-ghost {
+  background: var(--navy-tint);
+  color: var(--navy);
+}
+
+.tour-btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tour-btn-primary {
+  background: var(--navy);
+  color: var(--on-accent);
+  margin-left: auto;
+}
+
+.tour-btn-primary:hover {
+  background: var(--ink);
 }
