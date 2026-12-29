@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from .ask import EXITS, STATES, Asked, Name, Reader, _loose, _when, fits, plain
+from .ask import EXITS, NICK, STATES, Asked, Name, Reader, _loose, _when, fits, plain
 from .codes import HIDE_UNDER as HIDE
 from .count import FIGURES, MONTHLY, People, Spec, Verdict, hidden_label, same
 
@@ -194,7 +194,11 @@ class Book:
         kind, names = self.official(code)
         if not kind:
             return plain(label) == plain(code)
-        return any(fits(label, n, kind, code) for n in names)
+        if any(fits(label, n, kind, code) for n in names):
+            return True
+        # An agency with a single bureau of the same name: "EPA" on a bureau chart is that bureau. Same official name only.
+        nick = NICK.get(label.strip().lower(), NICK.get(plain(label)))
+        return bool(nick and nick[1] != code and {plain(n) for n in names} & {plain(n) for n in self.labels["any"].get(f"{nick[0]}:{nick[1]}", ())})
 
 
 SENTENCES = re.compile(r"(?<!\.[A-Z]\.)(?<!vs\.)(?<=[.!?])\s+(?=[A-Z*\-•\d])|\n+")

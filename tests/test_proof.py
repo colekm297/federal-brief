@@ -140,3 +140,16 @@ def test_fresh_questions_are_fresh() -> None:
     if DEFAULT_ANALYTICS_DB.exists():
         counter = Counter(DEFAULT_ANALYTICS_DB)
         assert [i.question for i in clean.make(counter, 20, 1)] != [i.question for i in clean.make(counter, 20, 2)]
+
+
+def test_a_short_name_covers_an_agencys_only_bureau_and_nothing_else() -> None:
+    """"EPA" on a bureau chart is the EPA's one bureau. "DHS" is not the Homeland Security staff office."""
+    from types import SimpleNamespace
+
+    from people_mcp.proof.words import Book
+
+    labels = {"any": {"d:EP": {"ENVIRONMENTAL PROTECTION AGENCY"}, "o:EP00": {"ENVIRONMENTAL PROTECTION AGENCY"},
+                      "d:HS": {"DEPARTMENT OF HOMELAND SECURITY"}, "o:HSAA": {"HOMELAND SECURITY STAFF"}}}
+    book = Book([], labels, SimpleNamespace())
+    assert book.is_called("EPA", "EP00") and book.is_called("EPA", "EP")
+    assert not book.is_called("DHS", "HSAA") and not book.is_called("DHS", "EP00") and not book.is_called("EPA", "HSAA")
