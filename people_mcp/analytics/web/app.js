@@ -770,7 +770,7 @@ function openMetricsDrawer(trigger) {
 const GUIDE_SECTIONS = [
   {
     title: "Compare departments",
-    copy: "Compare seven federal departments using monthly workforce data from August 2025 to September 2026.",
+    copy: "Compare federal agencies using monthly workforce data from August 2025 to September 2026.",
     cta: "Compare headcount drops",
     roleId: "enterprise_analyst",
     prompt: "Which department had the steepest percentage headcount drop?",

@@ -272,17 +272,26 @@ SORRY = {
 }
 
 
-def _numbers(node: Any) -> Iterator[float]:
+_CHECKED_TOTAL_KEYS = frozenset((
+    "total_headcount", "total_start_headcount", "total_net_change", "total_net_change_pct",
+    "total_seps", "total_drp_exits", "total_core_vol_quits", "total_core_retirements",
+    "total_involuntary_rif", "total_reductions_in_force", "total_other_seps", "total_hires",
+    "recorded_net_flow", "change_not_in_records", "groups_shown",
+))
+
+
+def _numbers(node: Any, skip: frozenset[str] = frozenset()) -> Iterator[float]:
     if isinstance(node, bool) or node is None:
         return
     if isinstance(node, (int, float)):
         yield abs(float(node))
     elif isinstance(node, dict):
-        for v in node.values():
-            yield from _numbers(v)
+        for k, v in node.items():
+            if k not in skip:
+                yield from _numbers(v, skip)
     elif isinstance(node, list):
         for v in node:
-            yield from _numbers(v)
+            yield from _numbers(v, skip)
 
 
 def _texts(node: Any) -> Iterator[str]:
@@ -357,6 +366,12 @@ class Gate:
             response.setdefault("provenance", {})["double_check"] = {"status": "not", "line": "Not double-checked: the check couldn't read this answer.", "cells": 0}
             return response
 
+    def _uncoded_appointments(self) -> int:
+        if not hasattr(self, "_uncoded_appts"):
+            groups, _ = self.counter.count(Spec(by="lasting"))
+            self._uncoded_appts = sum(c["now"] for k, c in groups.items() if k not in ("Permanent", "Term / Non-Permanent"))
+        return self._uncoded_appts
+
     def _finish(self, question: str, response: dict[str, Any], w: Watch, *, role: Any, filters: dict[str, Any] | None = None, history: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Hold the finished answer against the second count. Returns it, put right where the words were wrong, or raises."""
         started = time.perf_counter()
@@ -369,10 +384,15 @@ class Gate:
         asked = self.reader.read(question)
         prose = str(response.get("answer_markdown") or "")
         self._right_question(asked, question, prose, w, role, filters or {}, history or [], labels, book)
-        loose = [n for c in w.calls for n in _numbers(c.result if c.verdict is None or c.verdict.skipped else {})]
+        loose = [
+            n for c in w.calls
+            if c.verdict is None or c.verdict.skipped
+            for n in _numbers(c.result, _CHECKED_TOTAL_KEYS | set(c.verdict.figures) if c.verdict else frozenset())
+        ]
         extra = [t for c in w.calls for k in ("caveats", "reconciliation", "period_text", "unmapped_note", "note", "summary", "totals") for t in _texts(c.result.get(k))]
         money = any(k for c in w.calls for r in (c.result.get("rows") or [])[:3] for k in r if "pay" in k and r[k] is not None) or any("pay" in c.tool or "sql" in c.tool for c in w.calls)
-        read = lambda text: read_prose(text, book, asked, question, extra, loose, money)  # noqa: E731
+        uncoded = self._uncoded_appointments()
+        read = lambda text: read_prose(text, book, asked, question, extra, loose, money, uncoded)  # noqa: E731
         # Tables the second count doesn't reach can hold anything, so a number missing from the ones it does reach proves nothing.
         slips = [s for s in read(prose) if not (s.why.endswith("looked up") and any(c.verdict is None or "the rest" in c.verdict.skipped for c in w.calls))]
         if slips:
@@ -585,7 +605,8 @@ class Gate:
         if len(length) > 1 and not re.search(r"\b(?:per|a|each) month\b|\bmonthly\b|\baverage\b|aren't alike|like for like", prose, re.I) and asked.measures & {"hired", "left", "quit", "deferred", "retired", "laid_off", "let_go"}:
             prose += "\n\nThese cover different lengths of time (" + " and ".join(f"{n} month{'s' if n > 1 else ''}" for n in sorted(length)) + "), so the totals can't be set side by side."
         if any(c.verdict and c.verdict.spec and c.verdict.spec.by == "lasting" and c.verdict.spec.last == count.LAST for c in w.calls) and "usable code" not in prose:
-            prose += "\n\nOPM's September 2026 file has no usable code for 23,718 appointments, nearly all of them temporary, so temporary staff look fewer than they are."
+            if n := self._uncoded_appointments():
+                prose += f"\n\nOPM's September 2026 file has no usable code for {n:,} appointments, nearly all of them temporary, so temporary staff look fewer than they are."
         return prose
 
     def _mark(self, prov: dict[str, Any], response: dict[str, Any], w: Watch, cells: int) -> None:

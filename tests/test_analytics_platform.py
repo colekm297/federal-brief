@@ -1420,8 +1420,12 @@ def test_payroll_impact_drp_savings_and_pay_rbac(tmp_path, monkeypatch):
         json={"message": "How much payroll left via DRP?", "role_id": "enterprise_analyst", "filters": {"window": "1m"}},
     )
     # In September 2026 alone, six agencies have enough unsuppressed buyout exits with public pay to draw
-    # (Commerce has 4 paid -> primary suppressed; Selective Service has 7 -> complementary suppressed).
-    assert r_1m.status_code == 200 and [p["x"] for v in r_1m.json()["visuals"] for q in v["series"] for p in q["points"] if p["y"] is not None] == [
+    # (Commerce has 4 paid -> primary suppressed; Selective Service has 7 -> complementary suppressed),
+    # and the payroll prose (927 reported DRP exits, $115.4M) must not be mistaken for NCUA's headcount (927).
+    r_1m_body = r_1m.json()
+    assert r_1m.status_code == 200
+    assert "927" in r_1m_body["answer_markdown"] and "$115.4M" in r_1m_body["answer_markdown"]
+    assert [p["x"] for v in r_1m_body["visuals"] for q in v["series"] for p in q["points"] if p["y"] is not None] == [
         "Interior", "NASA", "Treasury", "Veterans Affairs", "HUD", "Transportation",
     ]
 

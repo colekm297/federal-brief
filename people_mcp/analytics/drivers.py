@@ -38,7 +38,7 @@ RIDGE_ALPHAS = (1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0)
 RESAMPLES = 1000  # 200 left only 5 draws in each 2.5% tail
 SEED = 42
 CV_FOLDS = 5
-CV_REPEATS = 40  # one shuffle of 86 bureaus can move R-squared by 0.1 or more
+CV_REPEATS = 40  # one shuffle of matched bureaus can move R-squared by 0.1 or more
 MIN_HELD_OUT_R2 = 0.05  # below this the model is no better than guessing the average
 
 UNIT_NOTE = "Each data point is a bureau, not a person, so these results cannot say which employees quit."
@@ -672,7 +672,7 @@ def compute_driver_attribution(
             fallback_reason = (
                 f"Sub-agency ({sub_agency_code}) and its parent department had fewer than "
                 f"{MIN_UNITS_FOR_MODEL} matched survey bureaus; automatically fell back to the "
-                f"7-department Enterprise model ({fit.get('n_units', 0)} matched bureaus)."
+                f"Enterprise model ({fit.get('n_units', 0)} matched bureaus)."
             )
     elif department_code:
         dept_rows = _fetch_subagency_panel(con, start_p, end_p, department_code=department_code)
@@ -686,7 +686,7 @@ def compute_driver_attribution(
             fallback_reason = (
                 f"Department {department_code} has {len(dept_rows)} matched survey bureaus "
                 f"(below the {MIN_UNITS_FOR_MODEL}-bureau statistical floor); automatically fell back "
-                f"to the 7-department Enterprise model ({fit.get('n_units', 0)} matched bureaus)."
+                f"to the Enterprise model ({fit.get('n_units', 0)} matched bureaus)."
             )
     else:
         fit = ent_fit()

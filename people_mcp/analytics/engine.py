@@ -231,6 +231,71 @@ class PeopleAnalyticsEngine:
             })
         return out
 
+    def agency_counts(self) -> tuple[int, int]:
+        """Return (total agencies in cube_monthly_org, active agencies in latest month)."""
+        if not hasattr(self, "_agency_counts_cache"):
+            try:
+                with self._connect() as con:
+                    row = con.execute("""
+                        SELECT
+                            COUNT(DISTINCT department_code)::BIGINT,
+                            COUNT(DISTINCT department_code) FILTER (
+                                WHERE period = (SELECT MAX(period) FROM cube_monthly_org) AND headcount > 0
+                            )::BIGINT
+                        FROM cube_monthly_org
+                    """).fetchone()
+                self._agency_counts_cache = (int(row[0] or 0), int(row[1] or 0)) if row else (0, 0)
+            except Exception:
+                self._agency_counts_cache = (0, 0)
+        return self._agency_counts_cache
+
+    def department_codes(self) -> set[str]:
+        """Return every department_code present in the database."""
+        if not hasattr(self, "_dept_codes_cache"):
+            try:
+                with self._connect() as con:
+                    self._dept_codes_cache = {
+                        r[0] for r in con.execute("SELECT DISTINCT department_code FROM cube_monthly_org").fetchall() if r[0]
+                    }
+            except Exception:
+                self._dept_codes_cache = set()
+        return self._dept_codes_cache
+
+    def uncoded_appointments(self) -> int:
+        """Count latest-snapshot appointments without a Permanent or Term / Non-Permanent code."""
+        if not hasattr(self, "_uncoded_appts_cache"):
+            try:
+                with self._connect() as con:
+                    row = con.execute(
+                        "SELECT COALESCE(SUM(cnt), 0) FROM employment_latest "
+                        "WHERE appointment_stability NOT IN ('Permanent', 'Term / Non-Permanent')"
+                    ).fetchone()
+                self._uncoded_appts_cache = int(row[0] or 0) if row else 0
+            except Exception:
+                self._uncoded_appts_cache = 0
+        return self._uncoded_appts_cache
+
+    def catalog_payload(self) -> dict[str, Any]:
+        """Catalog metadata enriched with live agencies and the DB's uncoded-appointment count."""
+        payload = get_catalog_payload()
+        live_depts = self.list_departments()
+        if live_depts:
+            payload = {**payload, "departments": live_depts}
+        uncoded = self.uncoded_appointments()
+        if uncoded > 0 and isinstance(payload.get("dimensions"), list):
+            dims = []
+            for d in payload["dimensions"]:
+                if d.get("id") == "appointment_type" and isinstance(d.get("description"), str):
+                    desc = d["description"].replace(
+                        "uncoded appointments ('Other / Unspecified')",
+                        f"{uncoded:,} of them ('Other / Unspecified')",
+                    )
+                    dims.append({**d, "description": desc})
+                else:
+                    dims.append(d)
+            payload = {**payload, "dimensions": dims}
+        return payload
+
     def resolve_org_filters(
         self,
         role: AnalyticsRole,
@@ -1945,7 +2010,7 @@ class PeopleAnalyticsEngine:
         y_metric: str = "core_vol_attrition_pct",
         department_codes: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Cross-bureau scatter dataset (86 matched bureaus) with OLS trendline & correlation."""
+        """Cross-bureau scatter dataset (matched bureaus) with OLS trendline & correlation."""
         where_sql, params, depts = self.resolve_org_filters(role, department_codes=department_codes)
         x_allowed = {
             "eei_leaders_lead": ("f.eei_leaders_lead", "2024 Senior Leadership Trust (% Positive)"),
@@ -2124,7 +2189,7 @@ class PeopleAnalyticsEngine:
         return {
             "layer": "Layer 3 Semantic Catalog",
             "matches": lookup_metric(query),
-            "catalog": get_catalog_payload(),
+            "catalog": self.catalog_payload(),
         }
 
     def query_workforce_cut(

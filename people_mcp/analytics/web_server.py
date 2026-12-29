@@ -323,13 +323,10 @@ def create_app(
         })
 
     async def catalog(_request: Request):
-        payload = get_catalog_payload()
         try:
-            live_depts = await run_in_threadpool(engine.list_departments)
-            if live_depts:
-                payload = {**payload, "departments": live_depts}
+            payload = await run_in_threadpool(engine.catalog_payload)
         except Exception:
-            pass
+            payload = get_catalog_payload()
         return JSONResponse(payload)
 
     async def budget(_request: Request):

@@ -253,7 +253,39 @@ def _worth_checking(m: re.Match[str], text: str) -> bool:
     return bool(re.match(rf"\*{{0,2}}\s+{counted}", after) or re.search(r"\b(?:hired|lost|left|quit|retired|added|gained|cut|only|just|total(?:ed|ing)?) $", before)) and int(n) >= 13
 
 
-def read_prose(prose: str, book: Book, asked: Asked, question: str, extra: Iterable[str] = (), loose: Iterable[float] = (), money: bool = False) -> list[Slip]:
+_ASSUMPTION_CUE = re.compile(r"(?:~|≈|\b(?:do not include|excluding|excludes?|without|assuming|assumption|typically|roughly|about|around)\b)", re.I)
+_ASSUMPTION_TOPIC = re.compile(r"\b(?:benefits?|fringe|overhead|on top of base)\b", re.I)
+_TABLE_MEASURE = re.compile(r"\b(?:quits?|attrition|turnover|separations?|exits?|left|hires?|hired|hiring|drp|deferred|buyouts?|retir\w*|lay-?offs?|laid off|rif|headcount|employees|staff|workforce|people|stem|senior|permanent|union|managers?|supervisors?)\b", re.I)
+
+
+def _assumption(m: re.Match[str], text: str, names: list[Any], unit: str) -> bool:
+    """A stated non-table assumption (such as ~30-35% benefits overhead), not a claim about any group on the table."""
+    if unit != "pct":
+        return False
+    lo = max((c.end() for c in re.finditer(r"[,;:.—]", text[:m.start()])), default=0)
+    hi = next((m.end() + c.start() for c in re.finditer(r"[,;:.—]", text[m.end():])), len(text))
+    clause = text[lo:hi]
+    if any(lo <= n.start and n.end <= hi for n in names):
+        return False
+    return bool(_ASSUMPTION_CUE.search(clause) and _ASSUMPTION_TOPIC.search(clause) and not _TABLE_MEASURE.search(clause))
+
+
+def _for_subject(m: re.Match[str], text: str, names: list[Any], matches: list[Fact], book: Book) -> list[Fact]:
+    """The matches that belong to what this sentence is about, checked before unrelated groups on the table."""
+    owner = _owner(m, text, names)
+    if owner is not None and owner.kind != "?":
+        codes = {owner.code} | (book.same_name(owner.kind, owner.code) if owner.kind in ("d", "a", "o") else set())
+        own = [f for f in matches if f.who in codes or f.table >= 0 and Book._single(book.tables[f.table].spec) in codes]
+        if own:
+            return own
+        if owner.kind == "d":
+            return [f for f in matches if book.labels["home"].get(f.who) == owner.code]
+        return []
+    singles = {""} | {s for t in book.tables if (s := Book._single(t.spec))}
+    return [f for f in matches if f.who in singles]
+
+
+def read_prose(prose: str, book: Book, asked: Asked, question: str, extra: Iterable[str] = (), loose: Iterable[float] = (), money: bool = False, uncoded: int = 0) -> list[Slip]:
     """Every number in the text. Is it in the second count, for this agency, as this measure, in this unit, this way up?"""
     slips: list[Slip] = []
     if not book.facts:
@@ -278,9 +310,16 @@ def read_prose(prose: str, book: Book, asked: Asked, question: str, extra: Itera
                 if not money:
                     slips.append(Slip(raw, f"${m['n']} is money, and nothing about money was looked up"))
                 continue
+            if _assumption(m, text, names, unit):
+                seen.append((value, unit))
+                continue
             matches = book.near(value, places, "ratio") + book.near(value, places, "score") if unit == "count" and places else book.near(value, places, unit)
             if unit == "ratio" and value == 1:
                 continue  # one for one is a yardstick, not a finding
+            subject = _for_subject(m, text, names, matches, book) if matches else []
+            if matches and not subject and _holds(others, value, places):
+                seen.append((value, unit))
+                continue
             if not matches:
                 if _holds(others, value, places):
                     seen.append((value, unit))
@@ -290,7 +329,7 @@ def read_prose(prose: str, book: Book, asked: Asked, question: str, extra: Itera
                     slips.append(Slip(raw, f"{m['n']} is a {'percentage' if other[0] == 'pct' else other[0]}, and it's written as a number of people"))
                 elif other and unit == "pct" and places == 0:
                     slips.append(Slip(raw, f"{m['n']} is a number of people, and it's written as a percentage"))
-                elif m["n"] not in allowed and not (m["n"] == "23,718" and "usable code" in text) and not _worked_out(value, places, unit, [(float(x["n"].replace(",", "")), "count") for x in NUMBER.finditer(text) if x.start() != m.start() and not (x["unit"] or "").strip() and not x["usd"] and "." not in x["n"] and not _YEAR.match(x["n"])], book) \
+                elif m["n"] not in allowed and not (uncoded and m["n"] == f"{uncoded:,}" and "usable code" in text) and not _worked_out(value, places, unit, [(float(x["n"].replace(",", "")), "count") for x in NUMBER.finditer(text) if x.start() != m.start() and not (x["unit"] or "").strip() and not x["usd"] and "." not in x["n"] and not _YEAR.match(x["n"])], book) \
                         and not (unit == "pct" and _share_of_all(m, text, names, value, places, book)):
                     slips.append(Slip(raw, f"{m[0].strip()} isn't in the data that was looked up"))
                 seen.append((value, unit))
@@ -476,14 +515,15 @@ def _wrong_measure(m: re.Match[str], text: str, matches: list[Fact], names: list
         return ""
     if any(f.key is not None and not isinstance(f.key, tuple) and (label := plain(str(f.key))) and label in plain(tail) for f in matches):
         return ""  # the group's own name: "9,664 permanent employees"
-    mine = {_fam(f.figure) for f in matches}
+    active = _for_subject(m, text, names, matches, book) or matches
+    mine = {_fam(f.figure) for f in active}
     kin = {"left": {"left", "quit", "deferred", "retired", "let_go", "laid_off", "moved", "flow"}, "size": {"size", "change", "left", "hired", "quit", "deferred", "retired", "let_go", "laid_off", "engineers", "engineering", "stem", "senior", "gap", "flow", "early", "moved", "bosses"},
            "let_go": {"let_go", "laid_off"}, "hired": {"hired", "early", "flow", "backfill"}, "quit": {"quit", "deferred"} if re.search(r"deferred|drp|buyout", text, re.I) else {"quit"}}.get(said, {said})
     if mine & kin:
         return ""
-    who = {f.who for f in matches}
+    who = {f.who for f in active}
     if any(_fam(f.figure) == said and f.who in who for f in book.facts):
-        return f"{m[0].strip()} is called {tail.strip() or said}, and it counts something else ({next(iter(matches)).figure})"
+        return f"{m[0].strip()} is called {tail.strip() or said}, and it counts something else ({next(iter(active)).figure})"
     return ""
 
 

@@ -234,7 +234,7 @@ def _object(**fields):
 
 
 def _declarations():
-    org = dict(departments=_array(_enum(*DEPARTMENTS_META)), sub_agencies=_array(_TEXT))
+    org = dict(departments=_array(_TEXT), sub_agencies=_array(_TEXT))
     fn_enum = _enum(*MAJOR_FUNCTIONS)
     filters = dict(**org, major_functions=_array(fn_enum))
     limit = {"type": "INTEGER", "minimum": 1, "maximum": 100}
@@ -366,7 +366,7 @@ Never reproduce the visual as a Markdown table or JSON snippet in prose.
 Use x_key and y_keys from actual rows (for horizontal_bar, bar, grouped_bar, stacked_bar, and diverging charts ALWAYS set x_key to the human label column such as 'name', NEVER a numeric column like 'headcount' or a raw code), series_by to split a line or grouped bar by group (e.g. department_code or name when comparing multiple departments over time), or columns for tables. For run_driver_attribution, run_threshold_analysis,
 run_bureau_diagnostic, scatter or FEVS history charts the defaults are tailored and the server writes the first three titles. No numeric findings in visual titles or subtitles.
 Optionally finish on a new line with FOLLOWUPS: ["question?", "question?"] using 2-3 short, specific next questions.
-Department codes: DOD Defense, HS Homeland, TR Treasury, HE HHS, AG Agriculture, CM Commerce, DL Labor, NN NASA (an independent agency, not a cabinet department). Inside DOD, agency_code is the service: AR Army, NV Navy and Marine Corps, AF Air Force, DD the defense-wide agencies. The prebuilt tools can't filter on it, so for the Army, the Navy or the Air Force as a whole use run_governed_sql with agency_code = 'AR', 'NV' or 'AF'. Never find a service with LIKE on bureau names: most Navy bureaus don't have Navy in their name.
+Department codes cover all federal agencies in OPM's data (e.g., DOD Defense, VA Veterans Affairs, HS Homeland Security, DJ Justice, TR Treasury, AG Agriculture, HE HHS, IN Interior, TD Transportation, SZ Social Security, CM Commerce, NN NASA, DN Energy, EP EPA, ST State, DL Labor, GS GSA, AM USAID). Inside DOD, agency_code is the service: AR Army, NV Navy and Marine Corps, AF Air Force, DD the defense-wide agencies. The prebuilt tools can't filter on it, so for the Army, the Navy or the Air Force as a whole use run_governed_sql with agency_code = 'AR', 'NV' or 'AF'. Never find a service with LIKE on bureau names: most Navy bureaus don't have Navy in their name.
 When asked how many engineers an agency has, count engineers (stem_occupation_type = 'ENGINEERING OCCUPATIONS'), not everyone in the Engineering & Architecture function, which also holds technicians and trainees.
 Bureaus: {", ".join(k+"="+v[0] for k,v in BUREAU_ALIASES.items())}.
 Functions: {" | ".join(MAJOR_FUNCTIONS)}.
@@ -921,11 +921,9 @@ class _Turn:
         }
 
 
-# From September 2026 OPM's files give no usable code to many appointments, nearly all of them temporary: 333 in August across the
-# whole government, 28,344 in September and 66,976 in October. In the agencies here it is 23,718 in September, none of them at NASA.
+# From September 2026 OPM's files give no usable code to many appointments, nearly all of them temporary.
+# The exact count is read from the live database via engine.uncoded_appointments() so it cannot go stale.
 _ASKS_TEMPORARY = re.compile(r"\b(?:temporary|temps?|term[- ]limited|term (?:staff|employees|workers|appointments?)|(?:or|and) term|non-?permanent|permanent|contingent|appointment (?:types?|stability|mix))\b", re.I)
-_NO_APPOINTMENT_CODE = ("OPM's September 2026 file gives no usable code for 23,718 appointments in these agencies, nearly all of them temporary, so temporary staff are undercounted that month. "
-                        "August 2026 is the last sound count.")
 
 
 # Since July 2026 many of NASA's new engineers are on file with a high school education.
@@ -1182,7 +1180,7 @@ class ConversationalAnalyst:
         chosen = {k: str(turn.filters.get(k) or "").strip() for k in ("window", "department", "major_function")}
         if chosen["window"] in _WINDOWS and "window" in fields and not asked["window_explicit"]:
             args["window"] = chosen["window"]
-        if chosen["department"] in DEPARTMENTS_META and not (asked["departments"] or asked["sub_agencies"]):
+        if chosen["department"] and (chosen["department"] in DEPARTMENTS_META or chosen["department"] in self.engine.department_codes()) and not (asked["departments"] or asked["sub_agencies"]):
             if "departments" in fields and not args.get("departments") and not args.get("sub_agencies"):
                 args["departments"] = [chosen["department"]]
             elif "department_code" in fields and not args.get("department_code") and not args.get("sub_agency_code"):
@@ -1264,7 +1262,7 @@ class ConversationalAnalyst:
             norm_depts = []
             for d in kwargs["departments"]:
                 ds = str(d).strip()
-                if ds.upper() in DEPARTMENTS_META:
+                if ds.upper() in DEPARTMENTS_META or ds.upper() in self.engine.department_codes():
                     norm_depts.append(ds.upper())
                 elif ds.lower() in DEPT_ALIASES:
                     norm_depts.append(DEPT_ALIASES[ds.lower()])
@@ -2262,7 +2260,12 @@ class ConversationalAnalyst:
                     prov["tools_called"] = turn.calls + prov["tools_called"]
                     prov["sql_executed"] = turn.sql + prov["sql_executed"]
         if not response["access_denied"] and _ASKS_TEMPORARY.search(raw_q) and re.search(r"\d", response["answer_markdown"]):
-            response["answer_markdown"] += "\n\n" + _NO_APPOINTMENT_CODE
+            if uncoded := self.engine.uncoded_appointments():
+                response["answer_markdown"] += (
+                    f"\n\nOPM's September 2026 file gives no usable code for {uncoded:,} appointments, "
+                    "nearly all of them temporary, so temporary staff are undercounted that month. "
+                    "August 2026 is the last sound count."
+                )
         if not response["access_denied"] and _ASKS_NASA_SURVEY.search(raw_q) and not re.search(r"(?:n't|\bnot?\b)[^.]{0,90}(?:survey|FEVS|score)", response["answer_markdown"], re.I):
             response["answer_markdown"] += "\n\n" + _NASA_SURVEY
         if not response["access_denied"] and _ASKS_NASA_DEGREES.search(raw_q) and re.search(r"\d", response["answer_markdown"]) and "on file" not in response["answer_markdown"]:
@@ -2505,7 +2508,7 @@ class ConversationalAnalyst:
         count, around, staff, sql = row["engineers"], row["engineering_jobs"], row["headcount"], res["sql_executed"]
         if not count:
             return None
-        who = _short_name(row["sub_agency"]) if subs or role.scope_level != "enterprise" else _short_name(row["department"]) if depts else "The seven cabinet departments and NASA together"
+        who = _short_name(row["sub_agency"]) if subs or role.scope_level != "enterprise" else _short_name(row["department"]) if depts else "Federal agencies overall"
         draft = f"{who} had **{count:,} engineers** in September 2026, {100 * count / staff:.0f}% of {staff:,} employees."
         if isinstance(around, int) and around - count >= 5:
             draft += f" Counting technicians, student trainees and architects too, {around:,} people work in engineering jobs."
@@ -2748,9 +2751,12 @@ class ConversationalAnalyst:
             end_lbl = _period_month_name(end_p)
             res = self.engine.query_workforce_summary(role, group_by="department", window=window, include_pay=False, limit=15)
             tot_hc = int((res.get("totals") or {}).get("total_headcount") or sum(r.get("headcount") or 0 for r in res["rows"]))
-            draft = f"The seven cabinet departments and NASA cover **{_fmt_int(tot_hc)} active employees** as of {end_lbl}."
+            total_agencies, active_agencies = self.engine.agency_counts()
+            n_all = total_agencies or len(res["rows"])
+            active_note = f" ({active_agencies} of them active in {end_lbl})" if total_agencies > active_agencies > 0 else ""
+            draft = f"All **{n_all} federal agencies** in OPM's data{active_note} cover **{_fmt_int(tot_hc)} active employees** as of {end_lbl}."
             if coverage_count:
-                draft = f"This dataset covers **{len(res['rows'])} federal agencies**: seven cabinet departments and NASA."
+                draft = f"This dataset covers **{n_all} federal agencies** in OPM's data{active_note}."
             return {
                 "answer_markdown": draft,
                 "access_denied": False,
@@ -2993,7 +2999,7 @@ class ConversationalAnalyst:
                 "followups": [],
             }
 
-        # 5. Scatter Plot across 86 matched federal bureaus
+        # 5. Scatter Plot across matched federal bureaus
         if has_word(low, "scatter", "plot", "versus", "vs") and (
             has_word(low, "trust", "leader*", "supervisor*", "engagement", "workload", "ai exposure", "intent to leave")
             or _asks_span_of_control(low)
@@ -3041,7 +3047,7 @@ class ConversationalAnalyst:
                     "cells_suppressed": 0,
                     "fallback_note": None,
                     "caveats": res["caveats"],
-                    "sql_preview": f"86-bureau scatter: {x_m} vs {y_m}",
+                    "sql_preview": f"{len(res['rows'])}-bureau scatter: {x_m} vs {y_m}",
                     "llm_mode": "local",
                 },
                 "followups": [],
@@ -3802,7 +3808,7 @@ class ConversationalAnalyst:
             return {
                 "answer_markdown": (
                     "I can answer questions about headcount, hiring, separations (DRP buyouts, voluntary quits, retirements, and layoffs), "
-                    "compensation, AI task exposure, and employee engagement across seven cabinet departments and NASA. "
+                    "compensation, AI task exposure, and employee engagement across all federal agencies in OPM's data. "
                     "Try narrowing your question to a workforce topic or opening the Prompt library."
                 ),
                 "access_denied": False,
