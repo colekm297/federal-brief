@@ -194,11 +194,19 @@ class Book:
         kind, names = self.official(code)
         if not kind:
             return plain(label) == plain(code)
-        if any(fits(label, n, kind, code) for n in names):
-            return True
-        # An agency with a single bureau of the same name: "EPA" on a bureau chart is that bureau. Same official name only.
         nick = NICK.get(label.strip().lower(), NICK.get(plain(label)))
-        return bool(nick and nick[1] != code and {plain(n) for n in names} & {plain(n) for n in self.labels["any"].get(f"{nick[0]}:{nick[1]}", ())})
+        return any(fits(label, n, kind, code) for n in names) or bool(nick and code in self.same_name(*nick))
+
+    def same_name(self, kind: str, code: str) -> set[str]:
+        """An agency and its only bureau share one official name, so "EPA" is either of them, whichever the table lists."""
+        if "same" not in self.labels:  # built once: the labels never change while the app runs
+            index: dict[str, set[str]] = {}
+            for k, names in self.labels["any"].items():
+                if k[:2] in ("d:", "a:", "o:"):
+                    for n in names:
+                        index.setdefault(plain(n), set()).add(k.split(":", 1)[1])
+            self.labels["same"] = index
+        return {c for n in self.labels["any"].get(f"{kind}:{code}", ()) for c in self.labels["same"].get(plain(n), ())}
 
 
 SENTENCES = re.compile(r"(?<!\.[A-Z]\.)(?<!vs\.)(?<=[.!?])\s+(?=[A-Z*\-•\d])|\n+")

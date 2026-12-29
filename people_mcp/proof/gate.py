@@ -540,6 +540,8 @@ class Gate:
         first = book.names(claims[0])[:1] if claims else []
         only_one = len(claims) == 1 and not re.search(r"\b(?:than|unlike|compared|after|behind|besides|while|ahead of)\b", claims[0], re.I)
         said = {n.code for n in (first if only_one else [n for s in claims for n in book.names(s)] if claims else book.names(prose))}
+        named = first if only_one else [n for s in claims for n in book.names(s)] if claims else book.names(prose)
+        said |= {twin for n in named if n.kind in ("d", "a") for twin in book.same_name(n.kind, n.code)}  # "EPA" is also the EPA's one bureau
         ranked = False
         for t in book.tables:
             groups = {k: c for k, c in t.verdict.truth.items() if not isinstance(k, tuple) and str(k).lower() not in NOBODY and (not t.verdict.fits or k in t.verdict.fits)}

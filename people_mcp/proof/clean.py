@@ -56,6 +56,8 @@ def _first(r: random.Random, counter: Counter) -> Item | None:
     if value < 50 and any(0 < c[b] < 5 for c in people.values() for b in behind):
         return None  # a small group hides its nearest neighbour with it, and that can be the winner
     called = (STATES.get(ordered[0], ""),) if kind == "state" else tuple(counter.labels()["any"].get(f"{kind}:{ordered[0]}", ()))
+    if kind == "o":  # an agency and its only bureau share a name, so "EPA" is right for either
+        called += tuple(f"@{code}" for sort, code in set(NICK.values()) if code != ordered[0] and {plain(n) for n in called} & {plain(n) for n in counter.labels()["any"].get(f"{sort}:{code}", ())})
     return Item(f"Which {dict(d='department', o='bureau', s='occupation', state='state')[kind]} {words}{when}?", "" if places else f"{int(value):,}", spec, figure, names=(ordered[0], *called))
 
 
@@ -186,8 +188,11 @@ def _drawn(node: Any) -> list[float]:
 def holds(item: Item, answer: str, visuals: list[dict[str, Any]] | None = None) -> bool:
     """Whether the number that was wanted is in what was said."""
     text = answer.replace("*", "")
-    if item.names and not any(plain(n) in plain(text) or NICK.get(w) and NICK[w][1] == item.names[0] for n in item.names[1:] for w in (*(x for x in NICK if NICK[x][1] == item.names[0] and re.search(rf"\b{re.escape(x)}\b", text, re.I)), "")):
-        return False
+    if item.names:
+        codes = {item.names[0], *(n[1:] for n in item.names if n.startswith("@"))}
+        said = any(NICK[x][1] in codes and re.search(rf"\b{re.escape(x)}\b", text, re.I) for x in NICK)
+        if not said and not any(plain(n) in plain(text) for n in item.names[1:] if not n.startswith("@")):
+            return False
     if item.names and not item.want:
         return True
     if item.also:
