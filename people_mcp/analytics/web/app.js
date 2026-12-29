@@ -978,7 +978,7 @@ function openGuideDrawer(trigger) {
 
   const credit = document.createElement("p");
   credit.className = "guide-credit";
-  credit.textContent = "Independent portfolio project by Cole Monroe using public-domain OPM EHRI & FEVS data, O*NET 31.1 (USDOL/ETA, CC BY 4.0), and the Anthropic Economic Index (CC BY 4.0). Not affiliated with or endorsed by OPM or the U.S. government.";
+  credit.innerHTML = `<strong>All of this data is public.</strong> The U.S. government publishes its workforce records and employee survey for anyone to download at <a href="https://data.opm.gov" target="_blank" rel="noopener">data.opm.gov</a> and opm.gov, with no employee names. AI writes the answers and can make mistakes, so double-check anything important. Independent portfolio project by Cole Monroe. Also uses O*NET 31.1 (USDOL/ETA, CC BY 4.0) and the Anthropic Economic Index (CC BY 4.0). Not affiliated with or endorsed by OPM or the U.S. government.`;
   els.drawerBody.appendChild(credit);
 
   updateGuideExamples();
@@ -1493,6 +1493,11 @@ function appendAssistantTurn(data, question, { followups = true, turnEl = null }
   footer.appendChild(provBtn);
 
   narrative.appendChild(footer);
+
+  const note = document.createElement("p");
+  note.className = "ai-note";
+  note.innerHTML = `AI can make mistakes. Double-check important numbers against the public data at <a href="https://data.opm.gov" target="_blank" rel="noopener">data.opm.gov</a>.`;
+  narrative.appendChild(note);
 
   const asks = followups ? (data.followups || []).filter((f) => String(f || "").trim()).slice(0, 2) : [];
   if (asks.length) {

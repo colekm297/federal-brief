@@ -2002,6 +2002,19 @@ body:has(.panel-scrim.is-open, .scrim.is-open, .tour-layer:not([hidden])) { over
   display: none;
 }
 
+.site-credit a, .guide-credit a, .ai-note a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ai-note {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+}
+
 /* ---------- Guide Drawer Content ---------- */
 
 .guide-intro {
