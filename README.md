@@ -1,23 +1,23 @@
-# The Federal Brief (`people-mcp`)
+# The Federal Brief
 
 **Live public app:** [The Federal Brief: ask about the federal workforce](https://federal-brief-322973044211.us-central1.run.app)
 
-A conversational people analytics app over real US federal workforce data, and the access-controlled Python MCP server its agent gets data through (**1.20M active employees** across 7 cabinet departments and NASA, 14 monthly snapshots from August 2025 through September 2026, 1.3M FEVS engagement responses, O\*NET 31.1 occupation profiles, and Anthropic's Economic Index AI task-exposure dataset).
+A conversational people analytics app over real US federal workforce data, and the access-controlled Python MCP server its agent gets data through (**2.02M active employees** across all 127 federal agencies in OPM's data, 123 of them active in September 2026, 14 monthly snapshots from August 2025 through September 2026, 1.3M FEVS engagement responses, O\*NET 31.1 occupation profiles, and Anthropic's Economic Index AI task-exposure dataset).
 
 The rule the code is built around: **access decisions happen in server and query code, before any row reaches the language model.** The model never decides who can see compensation, which organizations are in scope, whether a group is too small to show (`n < 5`), or how rates are calculated. A prompt can be talked out of a rule. A bound SQL predicate cannot.
 
-**Roles are simulated.** The public demo has no sign-in. Visitors pick a role in the header and the browser sends it with each request, so the demo shows what the server enforces for a role, not who is allowed to hold it. In a real deployment the role would come from the signed-in user's session.
+**Roles are simulated.** Signing in with Google is optional and only saves a visitor's own chats; it doesn't decide access. Visitors pick a role in the header and the browser sends it with each request, so the demo shows what the server enforces for a role, not who is allowed to hold it. In a real deployment the role would come from the signed-in user's session.
 
 ---
 
 ## Live Web App: The Federal Brief
 
-Try it live at **[federal-brief-322973044211.us-central1.run.app](https://federal-brief-322973044211.us-central1.run.app)** (each visitor gets their own chats and pinned dashboard through an anonymous cookie; no sign-in).
+Try it live at **[federal-brief-322973044211.us-central1.run.app](https://federal-brief-322973044211.us-central1.run.app)** (each visitor gets their own chats and pinned dashboard through an anonymous cookie, or an optional Google sign-in).
 
 ### What you can do in the app
 - **Multi-turn conversational analysis:** Ask plain-English questions and follow-ups about headcount shifts, Deferred Resignation Program (DRP) departures and annualized payroll impact, hiring vs. separation trends, compensation distributions, leadership/engagement climate, restructuring impact, and AI task automation vs. augmentation.
 - **Role-based access control:** Switch the simulated role in the header to see the same question, and every pinned chart, re-run under different permissions:
-  - **Enterprise Analyst:** Seven cabinet departments and NASA (1.20M active employees), full pay visibility.
+  - **Enterprise Analyst:** Every agency (2.02M active employees), full pay visibility.
   - **HRBP (U.S. Census Bureau):** Scoped strictly to Census (`CM63`), pay visible; cross-agency requests are refused before query execution.
   - **Manager (NOAA):** Scoped strictly to NOAA (`CM54`), compensation redacted or refused.
 - **Charts, CSV export & pinned dashboard:** SVG charts (ranked bars, diverging change bars, multi-line trends, survey-score correlations with 95% ranges, bureau scatters), CSV downloads re-run under the active role, a **How this was calculated** drawer, and a **Dashboard** tab where pinned visuals re-run when you switch roles and show no data if the new role is refused.
@@ -65,7 +65,7 @@ What small-group suppression does not do: each answer is checked on its own. Som
 
 Built entirely from unauthenticated US government and public research datasets (no employee names or IDs, and no race, sex or disability columns; age bracket and a veteran indicator are included):
 
-- **US OPM Federal Workforce Data (EHRI Status & Dynamics):** 7 cabinet departments (`DOD`, `HS`, `TR`, `HE`, `AG`, `CM`, `DL`) and NASA (`NN`), 14 monthly snapshots from August 2025 through September 2026 (`1,337,093` starting -> `1,197,185` latest active employees), plus 13 months of accessions (`105,912`) and separations (`214,116`, including OPM's `drp_indicator` for the 2025 Deferred Resignation Program).
+- **US OPM Federal Workforce Data (EHRI Status & Dynamics):** all 127 federal agencies in OPM's data (123 active in September 2026), 14 monthly snapshots from August 2025 through September 2026 (`2,017,021` active employees in the latest), plus 13 months of accessions (183K) and separations (344K, including OPM's `drp_indicator` for the 2025 Deferred Resignation Program).
 - **Federal Employee Viewpoint Survey (OPM FEVS 2022–2024):** `468,076` respondents in 2024 (`1,300,717` across 2022–2024) matched to `86` sub-agencies.
 - **O\*NET 31.1 + Anthropic Economic Index:** `3,020` occupation-level task profiles separating AI task automation vs. augmentation shares across federal job series.
 
@@ -104,7 +104,9 @@ gcloud run deploy federal-brief --source . --region us-central1 \
 
 ---
 
-## MCP Server (`people-mcp`)
+## MCP server
+
+The app grew out of this server, so the Python package and commands are still named `people_mcp` and `people-mcp`.
 
 `people_mcp/server.py` serves two tool sets, each bound to one identity when the server starts. No tool accepts a role or scope argument.
 
