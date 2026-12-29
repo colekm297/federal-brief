@@ -86,7 +86,7 @@ def test_september_30_exits_explain_octobers_unrecorded_drop():
                 + SUM(hires_total) FILTER (period = '202510') - SUM(seps_total) FILTER (period = '202510') AS unexplained
                 FROM cube_monthly_org GROUP BY 1)
             SELECT corr(wave, unexplained), COUNT(*) FROM b WHERE wave >= 200""").fetchone()
-    assert bureaus == 70 and r > 0.9
+    assert bureaus == 100 and r > 0.9
 
 
 def test_cuts_and_csv_show_the_gap_too(engine, client):
@@ -104,9 +104,9 @@ def test_cuts_and_csv_show_the_gap_too(engine, client):
 def test_offline_answers_state_the_gap(client):
     for message in ("Compare hiring and separations by department", "Chart monthly hiring against total separations"):
         body = client.post("/api/chat", json={"message": message, "filters": {"window": "12m"}}).json()
-        assert "-24,311" in body["answer_markdown"] and "117,361" in body["answer_markdown"], message
-        assert "-93,050" in body["answer_markdown"] and "shrink through attrition" not in body["answer_markdown"]
-        assert any("-93,050" in c for c in body["provenance"]["caveats"])
+        assert "-40,689" in body["answer_markdown"] and "173,198" in body["answer_markdown"], message
+        assert "-132,509" in body["answer_markdown"] and "shrink through attrition" not in body["answer_markdown"]
+        assert any("-132,509" in c for c in body["provenance"]["caveats"])
 
 
 def test_totals_cover_the_scope_not_the_top_rows(engine):
@@ -143,17 +143,17 @@ def test_monthly_averages_are_supplied_and_respect_small_groups(engine):
 
 def test_quartiles_are_described_by_their_edges(engine):
     bins = engine.run_threshold_analysis(get_role("enterprise_analyst"), predictor="workload_reasonable")["bins"]
-    assert bins[0]["range"].endswith(" to 63.18") and "predictor_mean" not in bins[0]
+    assert bins[0]["range"].endswith(" to 62.26") and "predictor_mean" not in bins[0]
 
 
 def test_layoffs_are_separate_from_other_involuntary_exits(engine, client):
     totals = engine.query_workforce_summary(get_role("enterprise_analyst"))["totals"]
-    assert (totals["total_involuntary_rif"], totals["total_reductions_in_force"]) == (16051, 380)
+    assert (totals["total_involuntary_rif"], totals["total_reductions_in_force"]) == (33154, 2872)
     answer = client.post("/api/chat", json={"message": "How many people were laid off?"}).json()["answer_markdown"]
     history = [{"role": "user", "content": "How many people were laid off?"}, {"role": "assistant", "content": answer}]
     follow = client.post("/api/chat", json={"message": "Which department had the most?", "history": history}).json()["answer_markdown"]
-    assert "**Health & Human Services** had the most layoffs of any department" in follow
-    assert "**380 employees** were laid off" in answer and "mostly terminations and expired appointments" in answer
+    assert "**Agency for International Development** had the most layoffs of any department" in follow
+    assert "**2,872 employees** were laid off" in answer and "mostly terminations and expired appointments" in answer
 
 
 def test_bureau_that_was_folded_into_another_is_flagged(engine):
@@ -193,8 +193,8 @@ def test_a_comparison_chart_draws_both_sides(client, monkeypatch, change):
                         call("attach_visual", **{**HIRING_CHART, **change}), {"text": "Exits beat hires from October 2025 to September 2026."})
     chart, = body["visuals"]
     assert [s["name"] for s in chart["series"]] == ["New Hires", "Total Separations"]
-    assert all(len(s["points"]) == 8 for s in chart["series"]) and chart["unit"] == "count" and chart["chart_type"] == "grouped_bar"
-    assert "Past Year" not in chart["title"] and chart["subtitle"].endswith("October 2025 to September 2026")
+    assert all(len(s["points"]) == 12 for s in chart["series"]) and chart["unit"] == "count" and chart["chart_type"] == "grouped_bar"
+    assert "Past Year" not in chart["title"] and chart["subtitle"].endswith("October 2025 to September 2026 | Top 12 of 20 shown | Full list in CSV")
 
 
 def test_separations_are_a_count_not_a_ratio():
@@ -210,10 +210,10 @@ def test_charts_match_their_titles_and_dates(client, monkeypatch):
         return body["visuals"][0]
 
     extra = drawn(title="Buyout Exits by Department", y_keys=["drp_exits", "net_change"])
-    assert [s["name"] for s in extra["series"]] == ["Deferred Resignations"] and extra["subtitle"] == "September 2025 to September 2026"
+    assert [s["name"] for s in extra["series"]] == ["Deferred Resignations"] and extra["subtitle"] == "September 2025 to September 2026 | Top 12 of 20 shown | Full list in CSV"
     change = drawn(title="Headcount Change (Sep 2025 – Sep 2026)", y_keys=["net_change"], series_by="name")
-    assert len(change["series"]) == 1 and len(change["series"][0]["points"]) == 8
-    assert change["title"] == "Headcount Change" and change["subtitle"] == "End of August 2025 to end of September 2026"
+    assert len(change["series"]) == 1 and len(change["series"][0]["points"]) == 12
+    assert change["title"] == "Headcount Change" and change["subtitle"] == "End of August 2025 to end of September 2026 | Top 12 of 20 shown | Full list in CSV"
 
 
 def test_one_number_is_not_charted_and_a_table_keeps_the_asked_columns(client, monkeypatch):
@@ -230,8 +230,8 @@ def test_one_number_is_not_charted_and_a_table_keeps_the_asked_columns(client, m
 def test_a_wrong_figure_goes_back_to_the_model_once(client, monkeypatch):
     body, seen = run_agent(
         client, monkeypatch, call("query_workforce_summary", window="12m"),
-        {"text": "NASA had the highest separation rate at 12.71% in September 2026."},
-        {"text": "NASA had the highest separation rate at 21.58% in September 2026."})
+        {"text": "NASA's separation rate was 12.71% from October 2025 to September 2026."},
+        {"text": "NASA's separation rate was 21.58% from October 2025 to September 2026."})
     assert "12.71% is total_sep_rate_pct for Commerce, not for NASA" in seen[-1][-1]["parts"][0]["text"]
     assert "21.58%" in body["answer_markdown"] and "12.71" not in body["answer_markdown"]
 
@@ -451,7 +451,7 @@ def test_a_count_of_every_exit_cannot_be_labelled_buyouts(engine):
     for alias in ("drp_exits", "buyouts", "core_quits", "retirements", "layoffs"):
         with pytest.raises(ValueError, match="would count every kind of exit"):
             sql(f"SUM(cnt)::BIGINT AS {alias}")
-    assert sql("SUM(cnt)::BIGINT AS separations")["rows"][0]["separations"] == 27720
+    assert sql("SUM(cnt)::BIGINT AS separations")["rows"][0]["separations"] == 45131
     assert sql("SUM(cnt)::BIGINT AS drp_exits", "WHERE drp_indicator = 'Y'")["rows"][0]["drp_exits"] == 21125
     assert sql("SUM(CASE WHEN separation_bucket = 'Core Voluntary Quit' THEN cnt ELSE 0 END)::BIGINT AS core_quits")["rows"]
     assert "'Deferred Resignation (DRP)'" in sql("SUM(cnt)::BIGINT AS drp_exits", "WHERE drp_indicator = 'Yes'")["note"]
@@ -481,7 +481,7 @@ BY_TENURE = (call("query_workforce_cut", dimension="tenure_band", include_attrit
 
 def test_a_draft_that_needed_a_correction_is_repaired_not_thrown_away(client, monkeypatch):
     """The live model's draft was right but for "of the groups shown". It sent no usable rewrite, and the reader got no answer."""
-    draft = "The **1-3 years** tenure group has the highest quit rate, at **8.76%**, from September 2025 to September 2026."
+    draft = "The **Under 1 yr** tenure group has the highest quit rate, at **16.05%**, from September 2025 to September 2026."
     answer = unfinished(client, monkeypatch, *BY_TENURE, {"text": draft}, message=TENURE)
     assert answer.startswith(draft) and "cover only the groups shown" in answer
     echoed = unfinished(client, monkeypatch, *BY_TENURE, {"text": draft}, {"text": '```json\n{"kind": "chart", "title": "Quit Rate"}\n```'}, message=TENURE)
@@ -491,7 +491,7 @@ def test_a_draft_that_needed_a_correction_is_repaired_not_thrown_away(client, mo
 @pytest.mark.parametrize("error", [None, chat._BudgetReached("cap"), ValueError("bad reply")])
 def test_with_no_draft_the_answer_is_written_from_the_table(client, monkeypatch, error):
     answer = unfinished(client, monkeypatch, *BY_TENURE, message=TENURE, error=error)
-    assert answer.startswith("**1-3 yrs** has the highest quit rate, at **8.76%**. Next: 3-5 yrs (5.97%), 5-10 yrs (4.39%), 10-20 yrs (2.19%), 20+ yrs (")
+    assert answer.startswith("**Under 1 yr** has the highest quit rate, at **16.05%**. Next: 1-3 yrs (8.48%), 3-5 yrs (5.89%), 5-10 yrs (4.49%), 10-20 yrs (2.32%).")
     assert "cover only the groups shown" in answer
 
 
@@ -502,9 +502,9 @@ def test_the_table_is_read_the_way_the_question_asks(client, monkeypatch):
     assert answer.startswith("**IRS** has the largest drop in headcount, at **24,189**. Next: United States Army Futures Command (15,898)")
     buyouts = call("query_workforce_summary", window="13m", group_by="sub_agency", sort_by="drp_exits", limit=5)
     assert unfinished(client, monkeypatch, buyouts, message="Rank the five bureaus with the most buyouts.").startswith(
-        "**IRS** has the highest number of buyout exits, at **21,125**. Next: Air Force Materiel Command (4,378), Forest Service (4,002), Naval Sea Systems Command (3,044), Army Corps of Engineers (2,793).")
+        "**IRS** has the highest number of buyout exits, at **21,125**. Next: Veterans Health Administration (5,689), Air Force Materiel Command (4,378), Forest Service (4,002), Naval Sea Systems Command (3,044).")
     # Seen live when the budget ran out: the IRS's own rate, 25.26%, was given as its share.
-    assert unfinished(client, monkeypatch, buyouts, message="What share of all buyouts came from the IRS?").startswith("**IRS** had **21,125** of the 97,731 buyout exits, or **21.6%**.")
+    assert unfinished(client, monkeypatch, buyouts, message="What share of all buyouts came from the IRS?").startswith("**IRS** had **21,125** of the 137,927 buyout exits, or **15.3%**.")
     survey = unfinished(client, monkeypatch, call("run_driver_attribution", outcome="core_vol_attrition_pct"), message="Do survey scores predict quits?")
     assert survey.startswith("These survey scores and workforce traits do not predict quit rates")
 
@@ -546,7 +546,7 @@ def test_a_comparison_with_everyone_else_stays_wide(client, monkeypatch):
     body, _ = run_agent(client, monkeypatch, call("query_workforce_summary", window="13m", group_by="department"),
                         call("attach_visual", kind="chart", chart_type="horizontal_bar", title="Quits", x_key="name", y_keys=["core_vol_quits"]),
                         {"text": "Quits from September 2025 to September 2026."}, message="How do Defense and Treasury quits compare with the other departments?")
-    assert len(body["visuals"][0]["series"][0]["points"]) == 8
+    assert len(body["visuals"][0]["series"][0]["points"]) == 12
 
 
 def test_maths_marks_around_a_number_are_removed():
